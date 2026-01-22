@@ -11,6 +11,7 @@ Make a distributed social network!
 ## Names:
 1) Ethan Carter
 2) Akash Brar
+3) Daniel Zhong
 
 
 ## License
