@@ -14,7 +14,7 @@ Make a distributed social network!
 
 ## License
 
-* Choose an OSI approved license, name it here, and copy the license text to a file called `LICENSE`.
+* Apache License 2.0
 
 ## Copyright
 
