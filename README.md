@@ -12,6 +12,7 @@ Make a distributed social network!
 1) Ethan Carter
 2) Akash Brar
 3) Daniel Zhong
+4) Layne Pitman
 
 
 ## License
