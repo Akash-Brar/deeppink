@@ -1,0 +1,133 @@
+import uuid
+from django.db import models
+from django.contrib.auth.models import User
+# https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
+
+class Author(models.Model):
+    # FQID (Fully Qualified ID) is the primary key. E.g., http://127.0.0.1:8000/api/authors/123
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    
+    # Local authors have a User account. Remote authors will have this set to Null.
+    user = models.OneToOneField(User, on_delete=models.CASCADE, null=True, blank=True)
+    
+    host = models.URLField(max_length=255)
+    displayName = models.CharField(max_length=255)
+    github = models.URLField(blank=True, null=True)
+    profileImage = models.URLField(max_length=500, blank=True, null=True)
+    web = models.URLField(max_length=500, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            clean_host = self.host.rstrip('/')
+            self.id = f"{clean_host}/api/authors/{self.serial}"
+            
+            if not self.web:
+                self.web = f"{clean_host}/authors/{self.serial}"
+                
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.displayName
+
+
+class Entry(models.Model):
+    class Visibility(models.TextChoices):
+        PUBLIC = 'PUBLIC', 'Public'
+        FRIENDS = 'FRIENDS', 'Friends-Only'
+        UNLISTED = 'UNLISTED', 'Unlisted'
+        DELETED = 'DELETED', 'Deleted'
+
+    class ContentType(models.TextChoices):
+        MARKDOWN = 'text/markdown', 'Markdown'
+        PLAIN = 'text/plain', 'Plain Text'
+        BASE64 = 'application/base64', 'Base64'
+        PNG = 'image/png;base64', 'PNG Image'
+        JPEG = 'image/jpeg;base64', 'JPEG Image'
+
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
+    
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    contentType = models.CharField(max_length=50, choices=ContentType.choices, default=ContentType.PLAIN)
+    content = models.TextField()
+    published = models.DateTimeField(auto_now_add=True)
+    visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC)
+    web = models.URLField(max_length=500, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            self.id = f"{self.author.id}/entries/{self.serial}"
+            
+            if not self.web:
+                clean_host = self.author.host.rstrip('/')
+                self.web = f"{clean_host}/authors/{self.author.serial}/entries/{self.serial}"
+                
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.title} by {self.author.displayName}"
+
+
+
+class Comment(models.Model):
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='comments')
+    
+    comment = models.TextField()
+    contentType = models.CharField(max_length=50, default='text/markdown')
+    published = models.DateTimeField(auto_now_add=True)
+    web = models.URLField(max_length=500, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            self.id = f"{self.author.id}/commented/{self.serial}"
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Comment by {self.author.displayName} on {self.entry.title}"
+
+
+class Like(models.Model):
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    
+    object_url = models.URLField(max_length=500) 
+    published = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            self.id = f"{self.author.id}/liked/{self.serial}"
+        super().save(*args, **kwargs)
+        
+    def __str__(self):
+        return f"Like by {self.author.displayName}"
+
+
+
+class FollowRequest(models.Model):
+    actor = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='following_requests')
+    object = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='follower_requests')
+    
+    summary = models.CharField(max_length=255, blank=True)
+    
+    status = models.CharField(
+        max_length=20, 
+        choices=[('pending', 'Pending'), ('accepted', 'Accepted')], 
+        default='pending'
+    )
+
+    class Meta:
+        unique_together = ('actor', 'object')
+
+    def __str__(self):
+        return f"{self.actor.displayName} wants to follow {self.object.displayName}"
+
