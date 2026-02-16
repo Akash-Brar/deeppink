@@ -24,3 +24,8 @@ Make a distributed social network!
 The authors claiming copyright, if they wish to be known, can list their names here...
 
 * 
+
+## Additional Links:
+https://medium.com/@colinatjku/customizing-django-usercreationform-create-users-via-signup-8a9e4190e7ef
+https://docs.djangoproject.com/en/6.0/topics/auth/default/
+https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6

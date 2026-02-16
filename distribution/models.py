@@ -1,7 +1,7 @@
 import uuid
 from django.db import models
 from django.contrib.auth.models import User
-
+# https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
 
 class Author(models.Model):
     # FQID (Fully Qualified ID) is the primary key. E.g., http://127.0.0.1:8000/api/authors/123

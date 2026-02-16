@@ -17,11 +17,7 @@ import dj_database_url
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# ==========================================
-# ENVIRONMENT CONFIGURATION
-# ==========================================
-# Heroku automatically injects DATABASE_URL into the environment.
-# If it exists, we know we are running in production on Heroku.
+
 IS_HEROKU = "DATABASE_URL" in os.environ
 
 # Quick-start development settings - unsuitable for production
@@ -147,3 +143,5 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+LOGIN_REDIRECT_URL = '/'

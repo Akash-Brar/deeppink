@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Log In - Social Distribution</title>
+</head>
+<body>
+    <h2>Log In</h2>
+    
+    {% if form.errors %}
+        <p style="color: red;">Your username and password didn't match. Please try again.</p>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Log In</button>
+    </form>
+    
+    <p>Don't have an account? <a href="/signup/">Sign up here</a>.</p>
+</body>
+</html>
