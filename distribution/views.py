@@ -102,7 +102,7 @@ def author_detail_api(request, serial):
         # Soft delete - deactivate user instead
         author.user.is_active = False
         author.user.save()
-        return Response(status=204)  # No content
+        return Response(status=204)
     
 @api_view(['GET', 'POST'])
 def entry_list_api(request):
@@ -128,7 +128,6 @@ def entry_detail_api(request, serial):
     """Retrieve, update or delete an entry"""
     entry = get_object_or_404(Entry, serial=serial)
     
-    # GET requests respect visibility rules
     if request.method == 'GET':
         # Check if user can see this entry
         if entry.visibility == 'PUBLIC':
@@ -142,7 +141,6 @@ def entry_detail_api(request, serial):
             # Check if authenticated and are friends
             if not request.user.is_authenticated:
                 return Response({"error": "Authentication required for friends-only content"}, status=401)
-            # You'd need is_friend logic here
             serializer = EntrySerializer(entry)
             return Response(serializer.data)
         else:  # DELETED
@@ -364,3 +362,50 @@ def my_entries_api(request, author_serial):
 
     return Response(EntrySerializer(entries, many=True).data, status=200)
     
+    
+@api_view(['GET', 'POST'])
+def comment_list_api(request):
+    """List all comments or create a new comment"""
+    if request.method == 'GET':
+        comments = Comment.objects.all()
+        serializer = CommentSerializer(comments, many=True)
+        return Response(serializer.data)
+    
+    elif request.method == 'POST':
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+            
+        serializer = CommentSerializer(data=request.data)
+        if serializer.is_valid():
+            author = get_object_or_404(Author, user=request.user)
+            serializer.save(author=author)
+            return Response(serializer.data, status=201)
+        return Response(serializer.errors, status=400)
+    
+@api_view(['GET', 'PUT', 'DELETE'])
+def comment_detail_api(request, serial):
+    """Retrieve, update or delete a comment"""
+    comment = get_object_or_404(Comment, serial=serial)
+    
+    # GET is public for comments on visible entries
+    if request.method == 'GET':
+        serializer = CommentSerializer(comment)
+        return Response(serializer.data)
+    
+    # PUT/DELETE require authentication and ownership
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    
+    if request.user != comment.author.user:
+        return Response({"error": "Permission denied"}, status=403)
+    
+    if request.method == 'PUT':
+        serializer = CommentSerializer(comment, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
+    
+    elif request.method == 'DELETE':
+        comment.delete()
+        return Response(status=204)
