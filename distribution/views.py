@@ -3,11 +3,11 @@
 
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
-from .models import Author
+from .models import Author, Entry, Comment, Like, FollowRequest
 from django.contrib.auth.decorators import login_required
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from .serializers import AuthorSerializer
+from .serializers import AuthorSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer
 from django.shortcuts import get_object_or_404
 
 
@@ -99,3 +99,67 @@ def author_detail_api(request, serial):
         author.user.is_active = False
         author.user.save()
         return Response(status=204)  # No content
+    
+@api_view(['GET', 'POST'])
+def entry_list_api(request):
+    """List all entries or create a new entry"""
+    if request.method == 'GET':
+        entries = Entry.objects.all()
+        serializer = EntrySerializer(entries, many=True)
+        return Response(serializer.data)
+    
+    elif request.method == 'POST':
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+            
+        serializer = EntrySerializer(data=request.data)
+        if serializer.is_valid():
+            author = get_object_or_404(Author, user=request.user)
+            serializer.save(author=author)
+            return Response(serializer.data, status=201)
+        return Response(serializer.errors, status=400)
+
+@api_view(['GET', 'PUT', 'DELETE'])
+def entry_detail_api(request, serial):
+    """Retrieve, update or delete an entry"""
+    entry = get_object_or_404(Entry, serial=serial)
+    
+    # GET requests respect visibility rules
+    if request.method == 'GET':
+        # Check if user can see this entry
+        if entry.visibility == 'PUBLIC':
+            serializer = EntrySerializer(entry)
+            return Response(serializer.data)
+        elif entry.visibility == 'UNLISTED':
+            # Anyone with the link can see unlisted
+            serializer = EntrySerializer(entry)
+            return Response(serializer.data)
+        elif entry.visibility == 'FRIENDS':
+            # Check if authenticated and are friends
+            if not request.user.is_authenticated:
+                return Response({"error": "Authentication required for friends-only content"}, status=401)
+            # You'd need is_friend logic here
+            serializer = EntrySerializer(entry)
+            return Response(serializer.data)
+        else:  # DELETED
+            return Response({"error": "Entry not found"}, status=404)
+    
+    # PUT/DELETE require authentication and ownership
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    
+    if request.user != entry.author.user:
+        return Response({"error": "Permission denied"}, status=403)
+    
+    if request.method == 'PUT':
+        serializer = EntrySerializer(entry, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
+    
+    elif request.method == 'DELETE':
+        # Soft delete - mark as deleted
+        entry.visibility = 'DELETED'
+        entry.save()
+        return Response(status=204)

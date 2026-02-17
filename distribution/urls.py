@@ -17,5 +17,6 @@ urlpatterns = [
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
 
-
+    path('api/entries/', views.entry_list_api, name='entry-list-api'),
+    path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),
 ]
