@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, include
 from . import views
 import django.contrib.auth.views as auth_views
 app_name = "distribution"
@@ -14,7 +14,8 @@ urlpatterns = [
 
     path('', views.home_page, name='home'),
 
-
+    path('api/authors/', views.author_list_api, name='author-list-api'),
+    path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
 
 
 ]

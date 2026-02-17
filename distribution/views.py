@@ -5,6 +5,10 @@ from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import Author
 from django.contrib.auth.decorators import login_required
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from .serializers import AuthorSerializer
+from django.shortcuts import get_object_or_404
 
 
 
@@ -52,3 +56,46 @@ def pending_approval_view(request):
 def home_page(request):
     return render(request, 'distribution/home_page.html')
 
+@api_view(['GET', 'POST'])
+def author_list_api(request):
+    """List all authors or create a new author"""
+    if request.method == 'GET':
+        authors = Author.objects.all()
+        serializer = AuthorSerializer(authors, many=True)
+        return Response(serializer.data)
+    
+    elif request.method == 'POST':
+        serializer = AuthorSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(host=f"{request.scheme}://{request.get_host()}/")
+            return Response(serializer.data, status=201)  # Using integer status
+        return Response(serializer.errors, status=400)
+
+@api_view(['GET', 'PUT', 'DELETE'])
+def author_detail_api(request, serial):
+    """Retrieve, update or delete an author"""
+    author = get_object_or_404(Author, serial=serial)
+    
+    # Check if user is authenticated and owns this author
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    
+    if request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+    
+    if request.method == 'GET':
+        serializer = AuthorSerializer(author)
+        return Response(serializer.data)
+    
+    elif request.method == 'PUT':
+        serializer = AuthorSerializer(author, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
+    
+    elif request.method == 'DELETE':
+        # Soft delete - deactivate user instead
+        author.user.is_active = False
+        author.user.save()
+        return Response(status=204)  # No content
