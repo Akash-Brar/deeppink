@@ -3,11 +3,11 @@
 
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
-from .models import Author, Entry, Comment, Like, FollowRequest
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification
 from django.contrib.auth.decorators import login_required
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from .serializers import AuthorSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer
+from .serializers import AuthorSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 
 
@@ -163,3 +163,72 @@ def entry_detail_api(request, serial):
         entry.visibility = 'DELETED'
         entry.save()
         return Response(status=204)
+
+
+@api_view(['POST', 'GET'])
+def inbox_api(request, recipient_serial):
+    """List all notifications of a recipient or create a new one."""
+    author = get_object_or_404(Author, serial=recipient_serial)
+    if request.method == 'GET':
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+        elif request.user != author.user:
+            return Response({"error": "Permission denied"}, status=403)
+
+        notifications = Notification.objects.filter(recipient=author).order_by('-timestamp')
+        serializer = NotificationSerializer(notifications, many=True)
+
+        return Response(serializer.data)
+
+    elif request.method == 'POST':
+        data = request.data.copy()
+
+        data['recipient_serial'] = author.serial
+
+        serializer = NotificationSerializer(data=data)
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=201)
+
+        return Response(serializer.errors, status=400)
+
+    # Not an option right now, but in the case of clearing our inbox later
+    # Could also be changed to just mark them as read and not return them in the GET
+    elif request.method == 'DELETE':
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+        elif request.user != author.user:
+            return Response({"error": "Permission denied"}, status=403)
+
+        Notification.objects.filter(recipient=author).delete()
+        return Response(status=204) 
+
+@api_view(['GET'])
+def inbox_detail_api(request, recipient_serial, notification_serial):
+    """Get the details of a single notification."""
+    author = get_object_or_404(Author, serial=recipient_serial)
+    notification = get_object_or_404(Notification, serial=notification_serial)
+
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    elif request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+
+    if request.method == 'GET':
+        serializer = NotificationSerializer(notification)
+        return Response(data=serializer.data)
+    
+    # Again not an option right now, but just in case we wanna remove a single notification
+    elif request.method == 'DELETE':
+        notification.delete()
+        return Response(status=204)
+
+@login_required(login_url='/login/')
+def inbox_view(request):
+
+    author = Author.objects.get(user=request.user)
+    notifications = Notification.objects.filter(recipient=author).order_by('-timestamp')
+
+    return render(request, 'distribution/inbox.html', {'notifications': notifications})
+

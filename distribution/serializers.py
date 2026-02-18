@@ -1,6 +1,6 @@
 # serializers here
 from rest_framework import serializers
-from .models import Author, Entry, Comment, Like, FollowRequest
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -79,3 +79,62 @@ class FollowRequestSerializer(serializers.ModelSerializer):
     
     def get_type(self, obj):
         return "follow"
+
+class NotificationSerializer(serializers.ModelSerializer):
+    recipient = AuthorSerializer(read_only=True)
+
+    content = serializers.SerializerMethodField()
+
+    # ID and type of the content that is contained within the notification for deserialization
+    content_id = serializers.URLField(write_only=True)
+    content_type = serializers.CharField(write_only=True)
+    recipient_serial = serializers.UUIDField(write_only=True)
+    
+    class Meta:
+        model = Notification
+        fields = ['id', 'serial', 'recipient', 'timestamp', 'summary', 'content', 'content_type', 'content_id', 'recipient_serial']
+
+    def get_content(self, obj):
+        target = obj.content
+
+        if isinstance(target, Entry):
+            return EntrySerializer(target).data
+        elif isinstance(target, Like):
+            return LikeSerializer(target).data
+        elif isinstance(target, Comment):
+            return CommentSerializer(target).data
+        elif isinstance(target, FollowRequest):
+            return FollowRequestSerializer(target).data
+
+        # Fallback in the case that it is some unknown type
+        return str(target)
+
+    def create(self, validated_data):
+
+        content_id = validated_data.pop('content_id')
+        content_type = validated_data.pop('content_type')
+        content = None
+
+        recipient_serial = validated_data.pop('recipient_serial')
+        recipient = None
+
+        if content_type == 'follow':
+            content = FollowRequest.objects.get(id=content_id)
+        elif content_type == 'like':
+            content = Like.objects.get(id=content_id)
+        elif content_type == 'entry':
+            content = Entry.objects.get(id=content_id)
+        elif content_type == 'comment':
+            content = Comment.objects.get(id=content_id)
+
+        if not content:
+            raise serializers.ValidationError(f"Could not find {content_type} object with ID: {content_id}")
+
+        try:
+            recipient = Author.objects.get(serial=recipient_serial)
+        except Author.DoesNotExist:
+            raise serializers.ValidationError(f"Recipient not found with Serial: {recipient_serial}")
+
+        # Then we create the object and return
+        notification = Notification.objects.create(recipient=recipient, content=content, **validated_data)
+        return notification

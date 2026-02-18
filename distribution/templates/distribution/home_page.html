@@ -1,18 +1,14 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Home - Social Distribution</title>
-</head>
-<body>
-    <h1>Social Distribution Home</h1>
-    
-    <p>Welcome to the network, <strong>{{ user.username }}</strong>!</p>
-    
-    <hr>
-    
-    <form action="{% url 'distribution:logout' %}" method="POST">
-        {% csrf_token %}
-        <button type="submit">Log Out</button>
-    </form>
-</body>
-</html>
+{% extends 'distribution/base.html' %} {% block head %}
+<title>Home - Social Distribution</title>
+{% endblock %} {% block content %}
+<h2>Home</h1>
+
+<p>Welcome to the network, <strong>{{ user.username }}</strong>!</p>
+
+<hr />
+
+<form action="{% url 'distribution:logout' %}" method="POST">
+  {% csrf_token %}
+  <button type="submit">Log Out</button>
+</form>
+{% endblock %}

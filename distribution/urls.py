@@ -6,6 +6,7 @@ app_name = "distribution"
 urlpatterns = [
     path('signup/', views.signup_view, name='signup'),
     path('pending-approval/', views.pending_approval_view, name='pending_approval'),
+    path('inbox/', views.inbox_view, name='inbox'),
 
     #these are handled by django with its built in auth views
     # https://docs.djangoproject.com/en/6.0/topics/auth/default/
@@ -16,6 +17,9 @@ urlpatterns = [
 
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
+
+    path('api/authors/<uuid:recipient_serial>/inbox/', views.inbox_api, name='inbox-api'), # For getting all notifications or making a new one
+    path('api/authors/<uuid:recipient_serial>/inbox/<uuid:notification_serial>/', views.inbox_detail_api, name='inbox-detail-api'),  # For getting the details of a specific notificaiton
 
     path('api/entries/', views.entry_list_api, name='entry-list-api'),
     path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),

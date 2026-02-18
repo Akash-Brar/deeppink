@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+  <head>
+    {% block head %} {% endblock %}
+  </head>
+  <body>
+    <header>
+      <h1>Social Distirbution</h1>
+      <nav>
+        <a href="{% url 'distribution:home' %}" class="navbtn">Home</a>
+        <a href="{% url 'distribution:inbox' %}" class="navbtn">inbox</a>
+      </nav>
+    </header>
+    <hr />
+
+    <main>{% block content %} {% endblock %}</main>
+  </body>
+</html>

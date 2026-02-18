@@ -1,6 +1,9 @@
 import uuid
 from django.db import models
 from django.contrib.auth.models import User
+# Import and usage in the notifications from django documentation, at https://docs.djangoproject.com/en/5.0/ref/contrib/contenttypes/#generic-relations, accessed Feb 17th 2026
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 # https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
 
 class Author(models.Model):
@@ -140,3 +143,38 @@ class FollowRequest(models.Model):
     def __str__(self):
         return f"{self.actor.displayName} wants to follow {self.object.displayName}"
 
+
+class Notification(models.Model):
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+
+    recipient = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='notifications')
+    timestamp = models.TimeField(auto_now_add=True)
+
+    # The summary will be the same as the string of the notification
+    @property
+    def summary(self):
+        return str(self.content)
+    
+    """
+    This is what creates the relation from Notification model to the rest.
+    When creating a notification you must specify the content_type (e.g. content_type = FollowRequest)
+    You must specify the id of the object that the notification is about (e.g. object_id = followObject.id)
+    You must then specify the object reference (e.g. content_object = followObject)
+    
+    When you are going to access the underlying object, you wanna reference content_object (e.g. For a follow request: my_notification.content_object.summary)
+    """
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.CharField(max_length=255) # Since the ids are URLs
+    content = GenericForeignKey('content_type', 'object_id')
+
+    # Allows easy displaying later on since whoever made the other models added str defs (I love you thank you)
+    def __str__(self):
+        return str(self.content)
+
+    # Create custom save to make sure id is created
+    def save(self, *args, **kwargs):
+        if not self.id:
+            # Recipient ID should be FQ at this point
+            self.id = f'{self.recipient.id}/inbox/{self.serial}'
+        super().save(*args, **kwargs)

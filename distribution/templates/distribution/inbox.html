@@ -1,0 +1,50 @@
+{% extends 'distribution/base.html' %} {% block head %}
+<title>Social Distribution - Inbox</title>
+<script>
+  document.querySelectorAll(".api-btn").forEach((button) => {
+    button.addEventListener("click", function () {
+      const url = this.dataset.url;
+      const action = this.dataset.action;
+
+      // PLACEHOLDER
+      console.log(`User wants to ${action} the follow request at ${url}`);
+    });
+  });
+</script>
+{% endblock %} {% block content %}
+<h2>Inbox</h2>
+
+<ul>
+  {% for notification in notifications %}
+  <li>
+    <p class="timestamp">{{notification.timestamp}}</p>
+    <br />
+    <div class="notif-actions">
+      {% if notification.content_type == 'follow' %}
+      <!-- Custom buttons to do api actions when pressed -->
+      <button
+        class="api-btn"
+        data-url="{{ notification.content_id }}"
+        data-action="accept"
+      >
+        Accept
+      </button>
+      <button
+        class="api-btn"
+        data-url="{{ notification.content_id }}"
+        data-action="reject"
+      >
+        Reject
+      </button>
+      {% elif notification.content_type == 'like' %}
+      <a href="{{ notification.content_id }}">View Liked Post</a>
+      {% elif notification.content_type == 'post' %}
+      <a href="{{ notification.content_id }}">Read Post</a>
+      {% endif %}
+    </div>
+  </li>
+  {% empty %}
+  <li>You have no notifications! 🎉</li>
+  {% endfor %}
+</ul>
+{% endblock %}
