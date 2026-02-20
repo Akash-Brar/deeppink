@@ -15,6 +15,16 @@ class AuthorSerializer(serializers.ModelSerializer):
     
     def get_type(self, obj):
         return "author"
+
+class AuthorProfileSerializer(AuthorSerializer):
+    """
+    This is the serializer for the Author when used in a Profile. It includes extraneous information that is not needed in embeddings like comments.
+    """
+    # We replace following with the single level serializers so we don't recurse into a stack overflow or sum
+    following = AuthorSerializer(many=True, read_only=True)
+    
+    class Meta:
+        fields = AuthorSerializer.Meta.fields + ['following']
     
 class EntrySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()

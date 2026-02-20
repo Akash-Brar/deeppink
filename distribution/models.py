@@ -14,6 +14,11 @@ class Author(models.Model):
     # Local authors have a User account. Remote authors will have this set to Null.
     user = models.OneToOneField(User, on_delete=models.CASCADE, null=True, blank=True)
     
+    # Making this asymmetrical and have a different related name from the field name allows
+    # For author.following.all() to represent all the people that an author is following
+    # And for author.followers.all() to represent all the authors related to this one, meaning they are followers
+    following = models.ManyToManyField('self', related_name='followers', symmetrical=False, blank=True)
+
     host = models.URLField(max_length=255)
     displayName = models.CharField(max_length=255)
     github = models.URLField(blank=True, null=True)

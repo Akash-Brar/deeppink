@@ -205,9 +205,9 @@ def inbox_api(request, recipient_serial):
         return Response(status=204) 
 
 @api_view(['GET'])
-def inbox_detail_api(request, recipient_serial, notification_serial):
+def inbox_detail_api(request, notification_serial):
     """Get the details of a single notification."""
-    author = get_object_or_404(Author, serial=recipient_serial)
+    author = get_object_or_404(Author, serial=request.user.author.serial)
     notification = get_object_or_404(Notification, serial=notification_serial)
 
     if not request.user.is_authenticated:
@@ -232,3 +232,22 @@ def inbox_view(request):
 
     return render(request, 'distribution/inbox.html', {'notifications': notifications})
 
+@api_view(['POST'])
+def follow_request_api(request, recipient_serial):
+    """
+    An API for creating a follow request. Must be sent from a trusted Remote account.
+    Data of the request must contain a serialized actor field including the following information:
+    - id: A valid FQID
+    - host: The host node
+    - displayname: The name to display
+    - profileImage: Image of the users profile
+    """
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+
+    recipient = get_object_or_404(Author, serial=recipient_serial)
+
+    actor_data = request.data.get('actor')
+
+    if not actor_data:
+        return Response({"error": "Actor data required in body"}, status=400)
