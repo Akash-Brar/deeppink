@@ -4,14 +4,14 @@ from .models import Author, Entry, Comment, Like, FollowRequest, Notification
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
-    url = serializers.URLField(source='web', read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
+    profileImage = serializers.ImageField(required=False, allow_null=True)
     
     class Meta:
         model = Author
-        fields = ['type', 'id', 'url', 'host', 'displayName', 'github', 
+        fields = ['type', 'id', 'host', 'displayName', 'github', 
                   'profileImage', 'web']
-        read_only_fields = ['id', 'host', 'web']
+        read_only_fields = ['id', 'host', 'web', 'serial']
     
     def get_type(self, obj):
         return "author"
@@ -26,6 +26,14 @@ class AuthorProfileSerializer(AuthorSerializer):
     class Meta:
         fields = AuthorSerializer.Meta.fields + ['following']
     
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # if local upload exists, expose absolute URL
+        if instance.profileImage and hasattr(instance.profileImage, "url") and request:
+            data["profileImage"] = request.build_absolute_uri(instance.profileImage.url)
+        return data
+    
 class EntrySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
@@ -35,8 +43,8 @@ class EntrySerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Entry
-        fields = ['type', 'title', 'id', 'description', 'contentType', 
-                  'content', 'author', 'published', 'visibility', 'comments', 'likes']
+        fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 
+                  'content', 'author', 'comments', 'likes', 'published', 'visibility']
         read_only_fields = ['id', 'published', 'author']
     
     def get_type(self, obj):
@@ -55,23 +63,30 @@ class CommentSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
+    entry = serializers.URLField(source='entry.id', read_only=True)
+    likes = serializers.SerializerMethodField()
     
     class Meta:
         model = Comment
-        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id']
+        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'entry', 'likes']
         read_only_fields = ['id', 'published', 'author']
     
     def get_type(self, obj):
         return "comment"
+
+    def get_likes(self, obj):
+        # Query likes by object_url matching this comment's ID
+        return Like.objects.filter(object_url=obj.id).count()
     
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
     object = serializers.URLField(source='object_url')  # Maps to the spec's 'object' field
+    id = serializers.URLField(read_only=True)
     
     class Meta:
         model = Like
-        fields = ['type', 'author', 'object', 'published']
+        fields = ['type', 'author', 'object', 'published', 'id']
         read_only_fields = ['published', 'author']
     
     def get_type(self, obj):
@@ -81,11 +96,11 @@ class FollowRequestSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     actor = AuthorSerializer(read_only=True)
     object = AuthorSerializer(read_only=True)
+    state = serializers.CharField(source="status", read_only=True)
     
     class Meta:
         model = FollowRequest
-        fields = ['type', 'summary', 'actor', 'object', 'status']
-        read_only_fields = ['status']
+        fields = ['type', 'summary', 'actor', 'object', 'state']
     
     def get_type(self, obj):
         return "follow"

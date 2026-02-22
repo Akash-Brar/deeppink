@@ -5,8 +5,9 @@ from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import Author, Entry, Comment, Like, FollowRequest, Notification
 from django.contrib.auth.decorators import login_required
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 
@@ -76,9 +77,11 @@ def author_list_api(request):
         return Response(serializer.errors, status=400)
 
 @api_view(['GET', 'PUT', 'DELETE'])
+@parser_classes([MultiPartParser, FormParser])
 def author_detail_api(request, serial):
     """Retrieve, update or delete an author"""
     author = get_object_or_404(Author, serial=serial)
+    serializer = AuthorSerializer(author, context={"request": request})
     
     # Check if user is authenticated and owns this author
     if not request.user.is_authenticated:
@@ -409,3 +412,57 @@ def comment_detail_api(request, serial):
     elif request.method == 'DELETE':
         comment.delete()
         return Response(status=204)
+
+@api_view(['GET'])
+def follow_requests_api(request, serial):
+    author = get_object_or_404(Author, serial=serial)
+
+    # show requests sent *to* this author
+    qs = FollowRequest.objects.filter(object=author, status='requesting').select_related('actor', 'object')
+
+    serializer = FollowRequestSerializer(qs, many=True, context={"request": request})
+    return Response({
+        "type": "followrequests",
+        "items": serializer.data
+    })
+
+
+@api_view(['POST'])
+def inbox_api(request, serial):
+    """
+    Minimal inbox handler:
+    - Accepts Follow objects (type == "follow")
+    - Stores/updates a FollowRequest
+    """
+    inbox_owner = get_object_or_404(Author, serial=serial)
+    data = request.data
+
+    if data.get("type") != "follow":
+        return Response({"error": "Unsupported inbox object type"}, status=400)
+
+    actor_data = data.get("actor") or {}
+    actor_id = actor_data.get("id")
+    if not actor_id:
+        return Response({"error": "Follow.actor.id is required"}, status=400)
+
+    # Minimal: actor must already exist in your DB.
+    # (Later, for remote authors, you'll want to upsert the Author from actor_data.)
+    actor = get_object_or_404(Author, id=actor_id)
+
+    fr, created = FollowRequest.objects.get_or_create(
+        actor=actor,
+        object=inbox_owner,
+        defaults={
+            "summary": data.get("summary", f"{actor.displayName} wants to follow {inbox_owner.displayName}"),
+            "status": "requesting",
+        }
+    )
+
+    # If it already exists, refresh summary + set back to requesting
+    if not created:
+        fr.summary = data.get("summary", fr.summary)
+        fr.status = "requesting"
+        fr.save()
+
+    out = FollowRequestSerializer(fr, context={"request": request}).data
+    return Response(out, status=201 if created else 200)

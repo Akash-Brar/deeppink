@@ -22,7 +22,7 @@ class Author(models.Model):
     host = models.URLField(max_length=255)
     displayName = models.CharField(max_length=255)
     github = models.URLField(blank=True, null=True)
-    profileImage = models.URLField(max_length=500, blank=True, null=True)
+    profileImage = models.ImageField(upload_to="profile_pics/", blank=True, null=True)
     web = models.URLField(max_length=500, blank=True, null=True)
 
     def save(self, *args, **kwargs):
@@ -138,7 +138,7 @@ class FollowRequest(models.Model):
     
     status = models.CharField(
         max_length=20, 
-        choices=[('pending', 'Pending'), ('accepted', 'Accepted')], 
+        choices=[('pending', 'Pending'), ('accepted', 'Accepted'), ('rejected', 'Rejected')], 
         default='pending'
     )
 
