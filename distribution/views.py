@@ -15,7 +15,11 @@ from django.shortcuts import get_object_or_404
 
 
 
-
+ALLOWED_CONTENT_TYPES = [
+    Entry.ContentType.PLAIN,
+    Entry.ContentType.MARKDOWN,
+    Entry.ContentType.PNG,
+    Entry.ContentType.JPEG,]
 # If the user clicks "Submit" on the form
 def signup_view(request):
     
@@ -269,9 +273,7 @@ def create_entry(request,author_serial):
         return Response({"detail": "title and content are required"}, status=400)
     content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
 
-    if content_type not in [
-        Entry.ContentType.PLAIN,
-        Entry.ContentType.MARKDOWN]:
+    if content_type not in ALLOWED_CONTENT_TYPES:
         return Response({"detail": "Invalid contentType"}, status=400)
     
     visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
@@ -307,7 +309,7 @@ def entry_detail_crud(request, author_serial, entry_serial):
     me = get_object_or_404(Author, user=request.user)
     if me != author:
         return Response({"detail": "Not Allowed"}, status=403)
-
+    
     if request.method == "PUT":
         if entry.visibility == Entry.Visibility.DELETED:
             return Response({"detail": "Cannot edit a deleted entry"}, status=400)
@@ -318,14 +320,17 @@ def entry_detail_crud(request, author_serial, entry_serial):
             return Response({"detail": "title and content are required"}, status=400)
         content_type = request.data.get("contentType", entry.contentType)
 
-        if content_type not in [
-            Entry.ContentType.PLAIN,
-            Entry.ContentType.MARKDOWN
-        ]:
+        if content_type not in ALLOWED_CONTENT_TYPES:
             return Response({"detail": "Invalid contentType"}, status=400)
 
         visibility = request.data.get("visibility", entry.visibility)
-
+        if visibility not in [
+            Entry.Visibility.PUBLIC,
+            Entry.Visibility.UNLISTED,
+            Entry.Visibility.FRIENDS,
+            Entry.Visibility.DELETED,
+        ]:
+            return Response({"detail": "Invalid visibility"}, status=400)
         entry.visibility = visibility
         entry.contentType = content_type
         entry.title = title
