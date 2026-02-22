@@ -267,14 +267,28 @@ def create_entry(request,author_serial):
     content = request.data.get("content")
     if not title or not content:
         return Response({"detail": "title and content are required"}, status=400)
+    content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
+
+    if content_type not in [
+        Entry.ContentType.PLAIN,
+        Entry.ContentType.MARKDOWN]:
+        return Response({"detail": "Invalid contentType"}, status=400)
+    
+    visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
+    if visibility not in [
+        Entry.Visibility.PUBLIC,
+        Entry.Visibility.UNLISTED,
+        Entry.Visibility.FRIENDS,
+    ]:
+        return Response({"detail": "Invalid visibility"}, status=400)
     
     entry = Entry.objects.create(
         author=author,
         title=title,
         description=request.data.get("description", ""),
         content=content,
-        contentType=Entry.ContentType.PLAIN,
-        visibility=Entry.Visibility.PUBLIC,
+        contentType=content_type,
+        visibility=visibility,
     )
 
     return Response(EntrySerializer(entry).data,status = 201)
@@ -302,7 +316,18 @@ def entry_detail_crud(request, author_serial, entry_serial):
         content = request.data.get("content")
         if not title or not content:
             return Response({"detail": "title and content are required"}, status=400)
+        content_type = request.data.get("contentType", entry.contentType)
 
+        if content_type not in [
+            Entry.ContentType.PLAIN,
+            Entry.ContentType.MARKDOWN
+        ]:
+            return Response({"detail": "Invalid contentType"}, status=400)
+
+        visibility = request.data.get("visibility", entry.visibility)
+
+        entry.visibility = visibility
+        entry.contentType = content_type
         entry.title = title
         entry.content = content
         entry.description = request.data.get("description", entry.description)
@@ -314,4 +339,23 @@ def entry_detail_crud(request, author_serial, entry_serial):
     entry.save(update_fields=["visibility"])
     return Response(status=204)
 
+@api_view(["GET"])
+def my_entries_api(request, author_serial):
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=401)
+
+    author = get_object_or_404(Author, serial=author_serial)
+    me = get_object_or_404(Author, user=request.user)
+
+    if me != author:
+        return Response({"detail": "Not Allowed"}, status=403)
+
+    entries = (
+        Entry.objects
+        .filter(author=author)
+        .exclude(visibility=Entry.Visibility.DELETED)
+        .order_by("-published")
+    )
+
+    return Response(EntrySerializer(entries, many=True).data, status=200)
     
