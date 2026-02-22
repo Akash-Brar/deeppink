@@ -251,3 +251,67 @@ def follow_request_api(request, recipient_serial):
 
     if not actor_data:
         return Response({"error": "Actor data required in body"}, status=400)
+    
+@api_view(["POST"])
+def create_entry(request,author_serial):
+
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=401)
+    author = get_object_or_404(Author,serial=author_serial)
+
+    current = get_object_or_404(Author, user=request.user)
+    if current != author:
+        return Response({"detail": "Not Allowed"}, status=403)
+    
+    title = request.data.get("title")
+    content = request.data.get("content")
+    if not title or not content:
+        return Response({"detail": "title and content are required"}, status=400)
+    
+    entry = Entry.objects.create(
+        author=author,
+        title=title,
+        description=request.data.get("description", ""),
+        content=content,
+        contentType=Entry.ContentType.PLAIN,
+        visibility=Entry.Visibility.PUBLIC,
+    )
+
+    return Response(EntrySerializer(entry).data,status = 201)
+
+@api_view(["PUT", "DELETE"])
+def entry_detail_crud(request, author_serial, entry_serial):
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=401)
+
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    if entry.author != author:
+        return Response({"detail": "Entry not found"}, status=404)
+
+    me = get_object_or_404(Author, user=request.user)
+    if me != author:
+        return Response({"detail": "Not Allowed"}, status=403)
+
+    if request.method == "PUT":
+        if entry.visibility == Entry.Visibility.DELETED:
+            return Response({"detail": "Cannot edit a deleted entry"}, status=400)
+
+        title = request.data.get("title")
+        content = request.data.get("content")
+        if not title or not content:
+            return Response({"detail": "title and content are required"}, status=400)
+
+        entry.title = title
+        entry.content = content
+        entry.description = request.data.get("description", entry.description)
+        entry.save()
+
+        return Response(EntrySerializer(entry).data, status=200)
+
+    entry.visibility = Entry.Visibility.DELETED
+    entry.save(update_fields=["visibility"])
+    return Response(status=204)
+
+    
