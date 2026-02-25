@@ -48,35 +48,122 @@ class EntrySerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'published', 'author']
     
     def get_type(self, obj):
-        return "post"
-    
-    def get_likes(self, obj):
-        # Query likes by object_url matching this entry's ID
-        return Like.objects.filter(object_url=obj.id).count()
+        return "entry"
     
     def get_comments(self, obj):
-        # Get comments for this entry
-        comments = obj.comments.all()  # This works because you have related_name='comments' on Comment.entry
-        return CommentSerializer(comments, many=True).data
+        """
+        Spec wants comments to be a collection object.
+        Default: first page, size=5, newest -> oldest.
+        Only include src when allowed (public/unlisted, or friends-only when permitted).
+        """
+        request = self.context.get("request")
+        include_src = self.context.get("include_comment_src", True)
+
+        page_number = 1
+        size = 5
+
+        qs = obj.comments.all().order_by('-published')
+        count = qs.count()
+
+        src = []
+        if include_src:
+            src = CommentSerializer(
+                qs[:size],
+                many=True,
+                context={"request": request, "include_like_src": True}
+            ).data
+
+        comments_id = f"{obj.id}/comments"
+        comments_web = obj.web or None
+
+        return {
+            "type": "comments",
+            "id": comments_id,
+            "web": comments_web,
+            "page_number": page_number,
+            "size": size,
+            "count": count,
+            "src": src,
+        }
+
+    def get_likes(self, obj):
+        """
+        Spec wants likes to be a collection object.
+        Default: first page, size=50, newest -> oldest.
+        Only include src for public/unlisted (and optionally when friends-only permitted).
+        """
+        request = self.context.get("request")
+        include_src = self.context.get("include_like_src", True)
+
+        page_number = 1
+        size = 50
+
+        qs = Like.objects.filter(object_url=obj.id).order_by('-published')
+        count = qs.count()
+
+        src = []
+        if include_src:
+            src = LikeSerializer(qs[:size], many=True, context={"request": request}).data
+
+        likes_id = f"{obj.id}/likes"
+        likes_web = obj.web or None
+
+        return {
+            "type": "likes",
+            "id": likes_id,
+            "web": likes_web,
+            "page_number": page_number,
+            "size": size,
+            "count": count,
+            "src": src,
+        }
     
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
     entry = serializers.URLField(source='entry.id', read_only=True)
+    web = serializers.URLField(required=False, allow_null=True)
     likes = serializers.SerializerMethodField()
     
     class Meta:
         model = Comment
-        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'entry', 'likes']
+        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'entry', 'web', 'likes']
         read_only_fields = ['id', 'published', 'author']
     
     def get_type(self, obj):
         return "comment"
 
     def get_likes(self, obj):
-        # Query likes by object_url matching this comment's ID
-        return Like.objects.filter(object_url=obj.id).count()
+        """
+        Spec wants likes to be an object {type,id,web,page_number,size,count,src}
+        For now: return first page with size=50
+        """
+        request = self.context.get("request")
+        include_src = self.context.get("include_like_src", True)
+
+        page_number = 1
+        size = 50
+
+        qs = Like.objects.filter(object_url=obj.id).order_by('-published')
+        count = qs.count()
+
+        src = []
+        if include_src:
+            src = LikeSerializer(qs[:size], many=True, context={"request": request}).data
+
+        likes_id = f"{obj.id}/likes"
+        likes_web = obj.web or obj.entry.web  # reasonable fallback
+
+        return {
+            "type": "likes",
+            "id": likes_id,
+            "web": likes_web,
+            "page_number": page_number,
+            "size": size,
+            "count": count,
+            "src": src,
+        }
     
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()

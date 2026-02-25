@@ -111,20 +111,50 @@ def author_detail_api(request, serial):
 def entry_list_api(request):
     """List all entries or create a new entry"""
     if request.method == 'GET':
-        entries = Entry.objects.all()
-        serializer = EntrySerializer(entries, many=True)
-        return Response(serializer.data)
-    
-    elif request.method == 'POST':
-        if not request.user.is_authenticated:
-            return Response({"error": "Authentication required"}, status=401)
-            
-        serializer = EntrySerializer(data=request.data)
-        if serializer.is_valid():
-            author = get_object_or_404(Author, user=request.user)
-            serializer.save(author=author)
-            return Response(serializer.data, status=201)
-        return Response(serializer.errors, status=400)
+        # basic pagination via query params: ?page=1&size=10
+        page = int(request.query_params.get("page", 1))
+        size = int(request.query_params.get("size", 10))
+        if page < 1: page = 1
+        if size < 1: size = 10
+
+        qs = Entry.objects.exclude(visibility='DELETED').order_by('-published')
+
+        # Only public entries for the global list is a safe default
+        qs = qs.filter(visibility='PUBLIC')
+
+        count = qs.count()
+        start = (page - 1) * size
+        end = start + size
+        page_qs = qs[start:end]
+
+        src = EntrySerializer(
+            page_qs,
+            many=True,
+            context={
+                "request": request,
+                "include_comment_src": True,  # public list can include first page
+                "include_like_src": True,
+            }
+        ).data
+
+        return Response({
+            "type": "entries",
+            "page_number": page,
+            "size": size,
+            "count": count,
+            "src": src,
+        })
+
+    # POST create (yours is fine structurally)
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+
+    serializer = EntrySerializer(data=request.data, context={"request": request})
+    if serializer.is_valid():
+        author = get_object_or_404(Author, user=request.user)
+        serializer.save(author=author)
+        return Response(serializer.data, status=201)
+    return Response(serializer.errors, status=400)
 
 @api_view(['GET', 'PUT', 'DELETE'])
 def entry_detail_api(request, serial):
