@@ -70,7 +70,7 @@ def author_list_api(request):
         return Response(serializer.data)
     
     elif request.method == 'POST':
-        serializer = AuthorSerializer(data=request.data)
+        serializer = AuthorSerializer(data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save(host=f"{request.scheme}://{request.get_host()}/")
             return Response(serializer.data, status=201)  # Using integer status
@@ -95,7 +95,7 @@ def author_detail_api(request, serial):
         return Response(serializer.data)
     
     elif request.method == 'PUT':
-        serializer = AuthorSerializer(author, data=request.data)
+        serializer = AuthorSerializer(author, data=request.data, partial=True, context={"request": request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
