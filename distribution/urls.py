@@ -30,6 +30,5 @@ urlpatterns = [
     path('api/comments/', views.comment_list_api, name='comment-list-api'),
     path('api/comments/<uuid:serial>/', views.comment_detail_api, name='comment-detail-api'),
 
-    path('api/authors/<uuid:serial>/follow_requests/', views.follow_requests_api, name='follow-requests-api'),
-    path('api/authors/<uuid:serial>/inbox/', views.inbox_api, name='author-inbox-api'),
+    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/", views.entry_comments_api, name="entry-comments-api",)
 ]

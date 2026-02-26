@@ -443,56 +443,117 @@ def comment_detail_api(request, serial):
         comment.delete()
         return Response(status=204)
 
-@api_view(['GET'])
-def follow_requests_api(request, serial):
-    author = get_object_or_404(Author, serial=serial)
+@api_view(["GET", "POST"])
+def entry_comments_api(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
 
-    # show requests sent *to* this author
-    qs = FollowRequest.objects.filter(object=author, status='requesting').select_related('actor', 'object')
+    # Your Entry model uses FQID as PK, but also has serial UUID.
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    serializer = FollowRequestSerializer(qs, many=True, context={"request": request})
-    return Response({
-        "type": "followrequests",
-        "items": serializer.data
-    })
+    # Decide whether we should include likes.src for comment likes collections
+    include_like_src = entry.visibility in ["PUBLIC", "UNLISTED"]
 
+    if entry.visibility == "FRIENDS":
+        # TODO: replace with your actual friends check
+        include_like_src = request.user.is_authenticated
 
-@api_view(['POST'])
-def inbox_api(request, serial):
-    """
-    Minimal inbox handler:
-    - Accepts Follow objects (type == "follow")
-    - Stores/updates a FollowRequest
-    """
-    inbox_owner = get_object_or_404(Author, serial=serial)
-    data = request.data
+    if request.method == "GET":
+        # pagination: ?page=1&size=5
+        page = int(request.query_params.get("page", 1))
+        size = int(request.query_params.get("size", 5))
+        if page < 1:
+            page = 1
+        if size < 1:
+            size = 5
 
-    if data.get("type") != "follow":
-        return Response({"error": "Unsupported inbox object type"}, status=400)
+        qs = Comment.objects.filter(entry=entry).order_by("-published")
+        count = qs.count()
 
-    actor_data = data.get("actor") or {}
-    actor_id = actor_data.get("id")
-    if not actor_id:
-        return Response({"error": "Follow.actor.id is required"}, status=400)
+        start = (page - 1) * size
+        end = start + size
+        page_qs = qs[start:end]
 
-    # Minimal: actor must already exist in your DB.
-    # (Later, for remote authors, you'll want to upsert the Author from actor_data.)
-    actor = get_object_or_404(Author, id=actor_id)
+        src = CommentSerializer(
+            page_qs,
+            many=True,
+            context={"request": request, "include_like_src": include_like_src},
+        ).data
 
-    fr, created = FollowRequest.objects.get_or_create(
-        actor=actor,
-        object=inbox_owner,
-        defaults={
-            "summary": data.get("summary", f"{actor.displayName} wants to follow {inbox_owner.displayName}"),
-            "status": "requesting",
-        }
+        return Response({
+            "type": "comments",
+            "web": entry.web,                 # html page for entry (ok per spec)
+            "id": f"{entry.id}/comments",     # REST id
+            "page_number": page,
+            "size": size,
+            "count": count,
+            "src": src,
+        })
+
+    # POST: create a new comment on this entry (local author action)
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+
+    commenter = get_object_or_404(Author, user=request.user)
+
+    comment_text = request.data.get("comment", "")
+    content_type = request.data.get("contentType", "text/markdown")
+
+    if not comment_text:
+        return Response({"error": "comment is required"}, status=400)
+
+    c = Comment.objects.create(
+        author=commenter,
+        entry=entry,
+        comment=comment_text,
+        contentType=content_type,
+        web=entry.web,  # optional, but matches your examples nicely
     )
 
-    # If it already exists, refresh summary + set back to requesting
-    if not created:
-        fr.summary = data.get("summary", fr.summary)
-        fr.status = "requesting"
-        fr.save()
+    out = CommentSerializer(
+        c,
+        context={"request": request, "include_like_src": include_like_src},
+    ).data
 
-    out = FollowRequestSerializer(fr, context={"request": request}).data
-    return Response(out, status=201 if created else 200)
+    return Response(out, status=201)
+
+@api_view(["GET"])
+def entry_likes_api(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # likes.src should be sent for PUBLIC and UNLISTED entries
+    if entry.visibility not in ["PUBLIC", "UNLISTED"]:
+        # still return metadata, but empty src to avoid leaking
+        return Response({
+            "type": "likes",
+            "web": entry.web,
+            "id": f"{entry.id}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": 0,
+            "src": [],
+        })
+
+    page = int(request.query_params.get("page", 1))
+    size = int(request.query_params.get("size", 50))
+    if page < 1: page = 1
+    if size < 1: size = 50
+
+    qs = Like.objects.filter(object_url=entry.id).order_by("-published")
+    count = qs.count()
+
+    start = (page - 1) * size
+    end = start + size
+    page_qs = qs[start:end]
+
+    src = LikeSerializer(page_qs, many=True, context={"request": request}).data
+
+    return Response({
+        "type": "likes",
+        "web": entry.web,
+        "id": f"{entry.id}/likes",
+        "page_number": page,
+        "size": size,
+        "count": count,
+        "src": src,
+    })
