@@ -68,6 +68,15 @@ class Entry(models.Model):
                 
         super().save(*args, **kwargs)
 
+    def delete(self, *args, **kwargs):
+        """
+        Soft delete: Instead of removing the row from the database,
+        I am changing its visibility to DELETED to keep it in the admin logs.
+        This is for one of my user stories - ethan
+        """
+        self.visibility = self.Visibility.DELETED
+        self.save()
+
     def __str__(self):
         return f"{self.title} by {self.author.displayName}"
 
