@@ -28,12 +28,28 @@
   {% for notification in notifications %}
   <!-- Embed the notification in a parsable script wrapped json for the functions to access -->
   <!-- We use pass serial to the script so it knows which notification to grab -->
-  <li>
+  <li class="notification">
     <!-- I hate this it was so annoying to figure out and ended up being so easy :( -->
     {% with "notification-json-"|add:notification.serial as script_id %}
       {{ notification|json_script:script_id }}
     {% endwith %}
-    <p class="timestamp">{{ notification.timestamp }}</p>
+    <p class="timestamp" id="time-{{ notification.serial }}">{{ notification.timestamp }}</p>
+    <script>
+      (function () {
+        const raw = new Date("{{ notification.timestamp }}");
+        const pretty = new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          hour12: true
+        }).format(raw);
+
+        console.log(pretty)
+
+        document.getElementById("time-{{ notification.serial }}").textContent = pretty;
+      })();
+    </script>
     <p class="summary">{{ notification.content.summary }}</p>
     <div class="notif-actions">
       {% if notification.content.type == 'follow' %}

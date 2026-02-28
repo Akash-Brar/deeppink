@@ -311,8 +311,6 @@ def inbox_view(request):
         many=True
     ).data
 
-    print(notifications)
-
     return render(request, 'distribution/inbox.html', {
         'notifications': notifications,
         'author':author.data

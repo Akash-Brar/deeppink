@@ -6,15 +6,16 @@
     {% block head %} {% endblock %}
   </head>
   <body>
-    <header>
-      <h1>Social Distirbution</h1>
-      <nav>
-        <a href="{% url 'distribution:home' %}" class="navbtn">Home</a>
-        <a href="{% url 'distribution:inbox' %}" class="navbtn">inbox</a>
-      </nav>
-    </header>
-    <hr />
+    <nav class="navbar">
+      <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
+      <div class="navlink">
+        <a href="{% url 'distribution:home' %}">Home</a>
+        <a href="{% url 'distribution:inbox' %}">Inbox</a>
+      </div>
+    </nav>
 
-    <main>{% block content %} {% endblock %}</main>
+    <main class="container">
+      {% block content %} {% endblock %}
+    </main>
   </body>
 </html>

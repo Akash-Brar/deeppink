@@ -1,0 +1,282 @@
+
+
+:root {
+    /* Please define anything you re-use a bunch here! */
+
+    /* ==== Main Colors ==== */
+    
+    --primary-color: #23235a;
+    --primary-hover: #23235a83;
+
+    --secondary-color: deeppink;
+    --secondary-hover: rgba(255, 20, 145, 0.802);
+    --secondary-muted: rgba(255, 20, 145, 0.15);
+
+    --accent-color: #3f71ae;
+
+    /* ==== Background and Large Surfaces ==== */
+    --bg-main: #f5f7fa;
+
+    --bg-surface: rgba(219, 226, 227, 0.932); /* Cards and stuff */
+    --bg-surface-hover: rgba(219, 226, 227, 0.806);
+    
+    /* ==== Text Colors ==== */
+    --text-main: #2d3748;
+    --text-muted: #718096;
+    --text-inverse: white;
+
+    --font-normal: 400;
+    --font-medium: 500;
+    --font-semi-bold: 600;
+    --font-bold: 700;
+
+    /* ==== Semantic Colors ==== */
+    --success: #38a169;
+    --warning: #dd6b20;
+    --danger: #e53e3e;
+    --info: #3182ce;
+
+    /* ==== Typography ==== */
+
+    /* Some nice looking fonts */
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-heading: 'Outfit', var(--font-sans);
+    
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.5rem;
+    --text-3xl: 1.875rem;
+
+    /* ==== Spacing (Based on 4px/8px grid) ==== */
+    --space-1: 0.25rem;  /* 4px */
+    --space-2: 0.5rem;   /* 8px */
+    --space-3: 0.75rem;  /* 12px */
+    --space-4: 1rem;     /* 16px */
+    --space-6: 1.5rem;   /* 24px */
+    --space-8: 2rem;     /* 32px */
+    --space-12: 3rem;    /* 48px */
+
+    /* Sizes */
+
+    --width-half: 50dvw;
+    --width-full: 100dvw;
+    --width-quarter: 25dvw;
+
+    --height-half: 50dvh;
+    --height-full: 100dvh;
+    --height-quarter: 25dvh;
+
+    /* ==== Borders & Shadows ==== */
+    --border-radius-sm: 0.375rem;
+    --border-radius-md: 0.5rem;
+    --border-radius-lg: 1rem;
+
+    --border-sm: 2px;
+    --border-md: 6px;
+    --border-lg: 15px;
+    
+    --border-light: 1px solid rgba(0, 0, 0, 0.08);
+
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+
+    /* ==== Transitions & Animations ==== */
+    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Global Reset & Base Typography applied immediately */
+body {
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    margin: 0.25rem;
+    -webkit-font-smoothing: antialiased;
+}
+
+* {
+    transition: all var(--transition-normal);
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    color: var(--secondary-color);
+    font-weight: 600;
+}
+
+/* Main Content Container (Provides margin safely) */
+.container {
+    max-width: 1200px; /* Stop it from stretching a bunch on wide monitors or sum */
+    margin: 0 auto;
+    padding: var(--space-6);
+}
+
+/* ==== Universal Buttons (Shadow these for specific impl.) ==== */
+button,
+.btn {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--secondary-color);
+    color: var(--text-inverse);
+    border: none;
+    border-radius: var(--border-radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-base);
+    font-weight: 500;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+
+    /* Smooth transitions for all states */
+    transition: all var(--transition-fast);
+}
+
+button:hover,
+.btn:hover {
+    background-color: var(--secondary-hover);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+    /* Little lift for nice funky lil dynamic effect */
+}
+
+button:active,
+.btn:active {
+    transform: translateY(1px);
+    box-shadow: var(--shadow-sm);
+}
+
+button:disabled,
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* ==== Notifications & Standard Lists ====*/
+
+ul {
+    appearance: none;
+    list-style-type: none;
+    margin: 0;
+    padding: 0;
+}
+
+.notification {
+    background-color: var(--bg-surface);
+    border: var(--border-sm) solid var(--secondary-hover);
+    border-radius: var(--border-radius-md);
+    padding-bottom: var(--space-4);padding-left: var(--space-4);padding-right: var(--space-4);
+    padding-top: var(--space-3);
+}
+
+.notification:hover {
+    background-color: var(--bg-surface-hover);
+    transform: translateY(calc(var(--border-md) * -1));
+    border-bottom: var(--border-md) solid var(--secondary-color);
+    border-left: var(--border-md) solid var(--secondary-color);
+}
+
+.notification .timestamp {
+    font-weight: var(--font-bold);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+/* ==== Global Navigation Bar ==== */
+.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+
+    /* Slightly transparent primary bg */
+    background-color: rgba(35, 35, 90, 0.95);
+    /* For hopefully glassy lookin apple-ish cool effect */
+    backdrop-filter: blur(8px);
+
+    border-bottom: var(--border-sm) solid rgba(0,0,0,0);
+    border-left: var(--border-sm) solid rgba(0, 0, 0, 0);
+    border-radius: var(--border-radius-lg);
+    box-shadow: var(--shadow-md);
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-3) var(--space-6);
+}
+
+.navbar:hover {
+    transform: translateY(-2px) translateX(2px);
+    border-bottom-color: var(--secondary-color);
+    border-left-color: var(--secondary-color);
+}
+
+/* Nav Branding/Logo */
+.navbar .brand {
+    font-family: var(--font-heading);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    color: var(--text-inverse);
+    text-decoration: none;
+    letter-spacing: 0.5px;
+}
+
+/* Nav Links Container */
+.navbar .navlink {
+    display: flex;
+    gap: var(--space-6);
+    align-items: center;
+}
+
+/* Individual Nav Links */
+.navbar .navlink a {
+    color: var(--bg-main);
+    text-decoration: none;
+    font-weight: var(--font-medium);
+    font-size: var(--text-base);
+    border: var(--border-sm) solid var(--secondary-color);
+    border-radius: var(--border-radius-sm);
+    padding-left: var(--space-2);padding-right: var(--space-2);
+    padding-top: var(--space-1);padding-bottom: var(--space-1);
+}
+
+/* Awesome cool sick ballin underline hover effect for links */
+.navbar .navlink a:hover {
+    background-color: var(--secondary-color);
+}
+
+/* Shadowing and Overrides for Mobile Screens */
+@media screen and (max-width: 768px) {
+    .container {
+        padding: var(--space-4);
+    }
+
+    .navbar {
+        padding: var(--space-2) var(--space-3);
+        flex-direction: column;
+        gap: var(--space-2);
+        border-radius: 0;
+        border-width: 0;
+    }
+
+    .navbar .brand {
+        font-size: var(--text-lg);
+    }
+
+    .navbar .navlink {
+        gap: var(--space-2);
+        width: 100%;
+        justify-content: center;
+    }
+
+    .navbar .navlink a {
+        font-size: var(--text-sm);
+        padding: var(--space-1) var(--space-2);
+    }
+}
