@@ -305,10 +305,18 @@ def inbox_detail_api(request, notification_serial):
 @login_required(login_url='/login/')
 def inbox_view(request):
 
-    author = Author.objects.get(user=request.user)
-    notifications = Notification.objects.filter(recipient=author).order_by('-timestamp')
+    author = AuthorSerializer(Author.objects.get(user=request.user))
+    notifications = NotificationSerializer(
+        Notification.objects.filter(id="http://127.0.0.1:8000/api/authors/a28de3cf-74d5-4480-b7a6-a3b3daf5bd13/inbox/d3b7a45c-e6ff-4cd4-bca2-e14dd7f6c46d").order_by('-timestamp'), 
+        many=True
+    ).data
 
-    return render(request, 'distribution/inbox.html', {'notifications': notifications})    
+    print(notifications)
+
+    return render(request, 'distribution/inbox.html', {
+        'notifications': notifications,
+        'author':author.data
+        })    
 
 @api_view(["GET"])
 def follower_list_api(request, author_serial):
