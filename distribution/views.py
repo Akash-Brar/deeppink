@@ -11,6 +11,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 import requests
+from django.db.models import Q
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -639,4 +640,50 @@ def entry_likes_api(request, author_serial, entry_serial):
         "size": size,
         "count": count,
         "src": src,
+    })
+
+
+@login_required(login_url='/login/')
+def stream_view(request):
+    """
+    Shows the main feed for the logged in author.
+    - PUBLIC entries from everyone
+    - UNLISTED entries from authors they follow
+    - FRIENDS only entries from mutual followers (friends)
+    - Their own entries always
+    """
+    current_author = get_object_or_404(Author, user=request.user)
+
+    # Who the current author follows
+    following = current_author.following.all()
+
+    # Who follows the current author back (mutual = friends)
+    friends = following & current_author.followers.all()
+
+    entries = Entry.objects.exclude(
+        visibility=Entry.Visibility.DELETED
+    ).filter(
+        Q(visibility=Entry.Visibility.PUBLIC) |
+        Q(visibility=Entry.Visibility.UNLISTED, author__in=following) |
+        Q(visibility=Entry.Visibility.FRIENDS, author__in=friends) |
+        Q(author=current_author)
+    ).order_by('-published')
+
+    return render(request, 'distribution/stream.html', {
+        'entries': entries,
+        'current_author': current_author
+    })
+
+
+def explore_view(request):
+    """
+    Shows all PUBLIC entries to anyone, no login required.
+    Think of it like a public discover page.
+    """
+    entries = Entry.objects.filter(
+        visibility=Entry.Visibility.PUBLIC
+    ).order_by('-published')
+
+    return render(request, 'distribution/explore.html', {
+        'entries': entries
     })

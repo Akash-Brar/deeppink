@@ -1,0 +1,29 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>Stream - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+<h2>My Stream</h2>
+
+{% if entries %}
+  {% for entry in entries %}
+    <div class="entry-card">
+
+      <div class="entry-header">
+        <strong>{{ entry.author.displayName }}</strong>
+        <span class="entry-visibility">{{ entry.visibility }}</span>
+        <span class="entry-date">{{ entry.published|date:"M d, Y" }}</span>
+      </div>
+
+      <h3>{{ entry.title }}</h3>
+      <p>{{ entry.content }}</p>
+
+    </div>
+  {% endfor %}
+{% else %}
+  <p>Nothing here yet! Follow some authors to see their posts.</p>
+{% endif %}
+
+{% endblock %}
