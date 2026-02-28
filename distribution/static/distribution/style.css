@@ -200,8 +200,8 @@ ul {
     /* For hopefully glassy lookin apple-ish cool effect */
     backdrop-filter: blur(8px);
 
-    border-bottom: var(--border-sm) solid rgba(0,0,0,0);
-    border-left: var(--border-sm) solid rgba(0, 0, 0, 0);
+    border-bottom: var(--border-sm) solid var(--secondary-color);
+    border-left: var(--border-sm) solid var(--secondary-color);
     border-radius: var(--border-radius-lg);
     box-shadow: var(--shadow-md);
 
@@ -209,12 +209,6 @@ ul {
     justify-content: space-between;
     align-items: center;
     padding: var(--space-3) var(--space-6);
-}
-
-.navbar:hover {
-    transform: translateY(-2px) translateX(2px);
-    border-bottom-color: var(--secondary-color);
-    border-left-color: var(--secondary-color);
 }
 
 /* Nav Branding/Logo */
