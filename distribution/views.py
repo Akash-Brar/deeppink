@@ -52,6 +52,27 @@ def signup_view(request):
 def pending_approval_view(request):
     return render(request, 'distribution/pending-approval.html')
 
+
+def profile_view(request, serial):
+    """
+    This renders the public html profile page for a specific author. It will also include their public entries.
+    """
+
+    profile_author = get_object_or_404(Author, serial=serial)
+
+    #just fetching for public stuff
+    public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
+
+    context = {
+        "profile_author": profile_author,
+        "public_entries": public_entries
+    }
+
+    return render(request, 'distribution/profile.html', context)
+
+
+
+
 #This decorator ensures that only logged in users can access the home page. If a user tries to access it without being logged in, they will be redirected to the login page.
 @login_required(login_url='/login/')
 def home_page(request):
