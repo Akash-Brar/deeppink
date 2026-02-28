@@ -22,9 +22,10 @@ class AuthorProfileSerializer(AuthorSerializer):
     """
     # We replace following with the single level serializers so we don't recurse into a stack overflow or sum
     following = AuthorSerializer(many=True, read_only=True)
+    followers = serializers.SerializerMethodField()
     
     class Meta:
-        fields = AuthorSerializer.Meta.fields + ['following']
+        fields = AuthorSerializer.Meta.fields + ['following', 'followers']
     
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -33,6 +34,9 @@ class AuthorProfileSerializer(AuthorSerializer):
         if instance.profileImage and hasattr(instance.profileImage, "url") and request:
             data["profileImage"] = request.build_absolute_uri(instance.profileImage.url)
         return data
+
+    def get_followers(self, obj):
+        return AuthorSerializer(obj.followers.all(), many=True).data
     
 class EntrySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()

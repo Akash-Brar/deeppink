@@ -141,7 +141,7 @@ class FollowRequest(models.Model):
         choices=[('pending', 'Pending'), ('accepted', 'Accepted'), ('rejected', 'Rejected')], 
         default='pending'
     )
-
+    
     class Meta:
         unique_together = ('actor', 'object')
 
@@ -154,7 +154,7 @@ class Notification(models.Model):
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
 
     recipient = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='notifications')
-    timestamp = models.TimeField(auto_now_add=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
 
     # The summary will be the same as the string of the notification
     @property

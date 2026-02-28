@@ -21,8 +21,12 @@ urlpatterns = [
     path('api/authors/<uuid:recipient_serial>/inbox/', views.inbox_api, name='inbox-api'), # For getting all notifications or making a new one
     path('api/authors/<uuid:recipient_serial>/inbox/<uuid:notification_serial>/', views.inbox_detail_api, name='inbox-detail-api'),  # For getting the details of a specific notificaiton
 
+    path('api/authors/<uuid:author_serial>/followers/', views.follower_list_api, name='follower-list-api'),
+    path('api/authors/<uuid:author_serial>/followers/<path:foreign_author_fqid>', views.follower_api, name='follower-api'),
+
     path('api/entries/', views.entry_list_api, name='entry-list-api'),
     path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),
+
     path('api/authors/<uuid:author_serial>/entries/', views.create_entry, name='author-entry-create'),
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_crud, name='author-entry-detail'),
     path("api/authors/<uuid:author_serial>/entries/mine/", views.my_entries_api, name="my-entries-api"),

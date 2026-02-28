@@ -8,13 +8,9 @@ from django.contrib.auth.decorators import login_required
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from .serializers import AuthorSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
+from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
-
-
-
-
-
+import requests
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -200,9 +196,9 @@ def entry_detail_api(request, serial):
         return Response(status=204)
 
 
-@api_view(['POST', 'GET'])
+@api_view(['PUT', 'GET'])
 def inbox_api(request, recipient_serial):
-    """List all notifications of a recipient or create a new one."""
+    """List all notifications of a recipient with GET or create a new Like/Follow/Comment/Entry notification and corresponding object."""
     author = get_object_or_404(Author, serial=recipient_serial)
     if request.method == 'GET':
         if not request.user.is_authenticated:
@@ -215,18 +211,65 @@ def inbox_api(request, recipient_serial):
 
         return Response(serializer.data)
 
-    elif request.method == 'POST':
+    elif request.method == 'PUT':
+
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+
+        recipient = get_object_or_404(Author, serial=recipient_serial)
+
         data = request.data.copy()
 
-        data['recipient_serial'] = author.serial
+        content_type = data.pop('type')
 
-        serializer = NotificationSerializer(data=data)
+        content = None
 
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=201)
+        if content_type == 'follow':
+            actor_data = data.pop('actor')
+            actor, _ = Author.objects.get_or_create(
+                id=actor_data['id'],
+                defaults={
+                    'displayName': actor_data.get('displayName', ''),
+                    'host': actor_data.get('host', ''),
+                    'github': actor_data.get('github'),
+                    'profileImage': actor_data.get('profileImage'),
+                    'web': actor_data.get('web')
+                }
+            )
+            content_serializer = FollowRequestSerializer(data=data)
+            if content_serializer.is_valid():
+                content_serializer.save(actor=actor, object=recipient)
+                content = content_serializer.instance
+        elif content_type == 'like':
+            content_serializer = LikeSerializer(data=data)
+            if content_serializer.is_valid():
+                content_serializer.save()        
+                content = content_serializer.instance
+        elif content_type == 'entry':
+            content_serializer = EntrySerializer(data=data)
+            if content_serializer.is_valid():
+                content_serializer.save()        
+                content = content_serializer.instance
+        elif content_type == 'comment':
+            content_serializer = CommentSerializer(data=data)
+            if content_serializer.is_valid():
+                content_serializer.save()        
+                content = content_serializer.instance
 
-        return Response(serializer.errors, status=400)
+        if not content:
+            return Response({'errors':f'{content_type} is not a valid content type.'}, status=400)
+
+        notification_serializer = NotificationSerializer({
+            'content_id':content.id,
+            'content_type':content_type,
+            'recipient_serial':recipient_serial
+        })
+
+        if notification_serializer.is_valid():
+            notification_serializer.save()
+            return Response(notification_serializer.data, status=201)
+        else:
+            return Response({'errors':'Failed to create notification.'}, status=500)
 
     # Not an option right now, but in the case of clearing our inbox later
     # Could also be changed to just mark them as read and not return them in the GET
@@ -265,27 +308,61 @@ def inbox_view(request):
     author = Author.objects.get(user=request.user)
     notifications = Notification.objects.filter(recipient=author).order_by('-timestamp')
 
-    return render(request, 'distribution/inbox.html', {'notifications': notifications})
+    return render(request, 'distribution/inbox.html', {'notifications': notifications})    
 
-@api_view(['POST'])
-def follow_request_api(request, recipient_serial):
+@api_view(["GET"])
+def follower_list_api(request, author_serial):
     """
-    An API for creating a follow request. Must be sent from a trusted Remote account.
-    Data of the request must contain a serialized actor field including the following information:
-    - id: A valid FQID
-    - host: The host node
-    - displayname: The name to display
-    - profileImage: Image of the users profile
+    GET: Get a list of all followers of this author
     """
+
+    author = get_object_or_404(Author, serial=author_serial)
+
+    serializer = AuthorProfileSerializer(author)
+
+    # Comes serialized to data
+    followers = serializer.data.get('followers', [])
+
+    return Response({
+        'type':'followers',
+        'followers': followers
+    }, status=200)
+
+@api_view(["GET", "PUT", "DELETE"])
+def follower_api(request, author_serial, foreign_author_fqid):
+    """
+    GET: Check if the foreign author is a follower of the author
+    PUT: Add a foreign author as a follower
+    DELETE: Remove foreign author as a follower
+    """
+
+    author = get_object_or_404(Author, serial=author_serial)
+
+    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+
+    if request.method=='GET':
+        if author.followers.filter(id=foreign_author_fqid).exists():
+            foreign_serializer = AuthorSerializer(foreign_author)
+            return Response(data=foreign_serializer.data, status=200)
+        else:
+            return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
+
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
+    elif request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
 
-    recipient = get_object_or_404(Author, serial=recipient_serial)
-
-    actor_data = request.data.get('actor')
-
-    if not actor_data:
-        return Response({"error": "Actor data required in body"}, status=400)
+    if request.method=='PUT':
+        author.followers.add(foreign_author)
+        return Response(status=200)
+    
+    if request.method=='DELETE':
+        foreign_follower = author.followers.filter(id=foreign_author_fqid)
+        if foreign_follower.exists():
+            author.followers.remove(foreign_author)
+            return Response(status=200)
+        else:
+            return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
     
 @api_view(["POST"])
 def create_entry(request,author_serial):
