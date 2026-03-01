@@ -9,7 +9,7 @@ from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, Comment
+from .models import Author, Entry, Comment, HostedImage
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
 
@@ -192,6 +192,7 @@ class BaseAPITest(APITestCase):
         self.assertEqual(res.status_code, 201)
         self.assertEqual(res.data["type"], "comment")
         self.assertEqual(res.data["comment"], "Second!")
+
 
 class EntryShareLinkHTMLTests(TestCase):
     """
@@ -423,3 +424,40 @@ class EntryShareLinkAPITests(APITestCase):
         # If our code treats "authenticated == allowed" for FRIENDS,
         # this should be 200. If we later add true friend checks, update this.
         self.assertIn(res.status_code, [status.HTTP_200_OK, status.HTTP_403_FORBIDDEN], res.data)
+
+
+class HostedImageAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="admin", password="pass")
+        self.user.is_staff = True
+        self.user.save()
+
+        self.author = Author.objects.create(
+            user=self.user,
+            host="http://testserver/",
+            displayName="Admin",
+        )
+
+    def test_admin_can_upload_image(self):
+        self.client.login(username="admin", password="pass")
+
+        img = SimpleUploadedFile(
+            "test.png",
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00",
+            content_type="image/png",
+        )
+
+        res = self.client.post("/api/images/", {"image": img, "alt": "x"}, format="multipart")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertIn("url", res.data)
+        self.assertTrue(res.data["url"].startswith("http://testserver/media/"))
+
+    def test_non_admin_forbidden(self):
+        u2 = User.objects.create_user(username="u2", password="pass")
+        Author.objects.create(user=u2, host="http://testserver/", displayName="u2")
+
+        self.client.login(username="u2", password="pass")
+        img = SimpleUploadedFile("test.png", b"notreallypng", content_type="image/png")
+        res = self.client.post("/api/images/", {"image": img}, format="multipart")
+        self.assertEqual(res.status_code, 403)
