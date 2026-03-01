@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
+from .external_api import sync_github_activity
 import requests
 
 ALLOWED_CONTENT_TYPES = [
@@ -52,6 +53,29 @@ def signup_view(request):
 # simple screen to show after signup, letting the user know their account is pending approval
 def pending_approval_view(request):
     return render(request, 'distribution/pending-approval.html')
+
+
+def profile_view(request, serial):
+    """
+    This renders the public html profile page for a specific author. It will also include their public entries.
+    """
+
+    profile_author = get_object_or_404(Author, serial=serial)
+
+    sync_github_activity(profile_author) # fetch latest github activity for this author and save as entries before rendering profile
+
+    public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
+    print("FOUND ENTRIES:", public_entries.count())
+
+    context = {
+        "profile_author": profile_author,
+        "entries": public_entries
+    }
+
+    return render(request, 'distribution/profile.html', context)
+
+
+
 
 #This decorator ensures that only logged in users can access the home page. If a user tries to access it without being logged in, they will be redirected to the login page.
 @login_required(login_url='/login/')

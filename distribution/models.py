@@ -65,6 +65,7 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True)
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC)
     web = models.URLField(max_length=500, blank=True, null=True)
+    github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
 
     def save(self, *args, **kwargs):
         if not self.id:
