@@ -17,6 +17,11 @@ urlpatterns = [
 
     path("authors/<uuid:author_serial>/entries/<uuid:entry_serial>/", views.entry_detail_page, name="entry-detail-page"),
 
+    path("images/upload/", views.image_upload_page, name="image-upload-page"),
+
+    path("api/images/", views.hosted_image_list_api, name="hosted-image-list-api"),
+    path("api/images/<uuid:serial>/", views.hosted_image_detail_api, name="hosted-image-detail-api"),
+
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
 

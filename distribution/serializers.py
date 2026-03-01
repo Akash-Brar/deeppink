@@ -1,6 +1,6 @@
 # serializers here
 from rest_framework import serializers
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -254,3 +254,23 @@ class NotificationSerializer(serializers.ModelSerializer):
         # Then we create the object and return
         notification = Notification.objects.create(recipient=recipient, content=content, **validated_data)
         return notification
+
+class HostedImageSerializer(serializers.ModelSerializer):
+    type = serializers.SerializerMethodField()
+    id = serializers.URLField(read_only=True)
+    uploader = AuthorSerializer(read_only=True)
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HostedImage
+        fields = ["type", "id", "uploader", "alt", "published", "url"]
+        read_only_fields = ["type", "id", "uploader", "published", "url"]
+
+    def get_type(self, obj):
+        return "image"
+
+    def get_url(self, obj):
+        request = self.context.get("request")
+        if obj.image and hasattr(obj.image, "url") and request:
+            return request.build_absolute_uri(obj.image.url)
+        return obj.image.url if obj.image else None

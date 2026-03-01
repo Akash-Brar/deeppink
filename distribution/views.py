@@ -4,12 +4,12 @@
 from django.http import Http404
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification
-from django.contrib.auth.decorators import login_required
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
+from django.contrib.auth.decorators import login_required, user_passes_test
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
+from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 import requests
 
@@ -681,3 +681,64 @@ def entry_likes_api(request, author_serial, entry_serial):
         "count": count,
         "src": src,
     })
+
+def _require_staff(request):
+    return request.user.is_authenticated and request.user.is_staff
+
+@api_view(["GET", "POST"])
+@parser_classes([MultiPartParser, FormParser])
+def hosted_image_list_api(request):
+    # Node-admin only (staff)
+    if not _require_staff(request):
+        return Response({"error": "Admin only"}, status=403)
+
+    if request.method == "GET":
+        qs = HostedImage.objects.order_by("-published")[:200]
+        return Response(HostedImageSerializer(qs, many=True, context={"request": request}).data)
+
+    # POST (upload)
+    author = get_object_or_404(Author, user=request.user)
+
+    image_file = request.FILES.get("image")
+    if not image_file:
+        return Response({"image": ["This field is required."]}, status=400)
+
+    alt = request.data.get("alt", "")
+
+    hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+    return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
+
+@api_view(["GET"])
+def hosted_image_detail_api(request, serial):
+    if not _require_staff(request):
+        return Response({"error": "Admin only"}, status=403)
+
+    hosted = get_object_or_404(HostedImage, serial=serial)
+    return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+@login_required
+@user_passes_test(lambda u: u.is_staff)
+def image_upload_page(request):
+    if request.method == "POST":
+        image_file = request.FILES.get("image")
+        alt = request.POST.get("alt", "")
+
+        if not image_file:
+            return render(request, "distribution/image_upload.html", {"error": "Please choose an image."})
+
+        author, _ = Author.objects.get_or_create(
+        user=request.user,
+        defaults={
+            "displayName": request.user.username,
+            "host": request.build_absolute_uri("/").rstrip("/"),
+         }
+        )
+        hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+
+        # Build markdown snippet
+        img_url = request.build_absolute_uri(hosted.image.url)
+        md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
+
+        return render(request, "distribution/image_upload.html", {"hosted": hosted, "markdown": md})
+
+    return render(request, "distribution/image_upload.html")
