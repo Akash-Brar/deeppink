@@ -435,8 +435,6 @@ def create_entry(request,author_serial):
 
 @api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
-    if not request.user.is_authenticated:
-        return Response({"detail": "Authentication required"}, status=401)
 
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
@@ -456,6 +454,9 @@ def entry_detail_crud(request, author_serial, entry_serial):
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         return Response({"detail": "Entry not found"}, status=404)
+    
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=401)
 
     if entry.author != author:
         return Response({"detail": "Entry not found"}, status=404)
