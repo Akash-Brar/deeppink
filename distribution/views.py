@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
+from .external_api import sync_github_activity
 import requests
 
 ALLOWED_CONTENT_TYPES = [
@@ -60,12 +61,14 @@ def profile_view(request, serial):
 
     profile_author = get_object_or_404(Author, serial=serial)
 
-    #just fetching for public stuff
+    sync_github_activity(profile_author) # fetch latest github activity for this author and save as entries before rendering profile
+
     public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
+    print("FOUND ENTRIES:", public_entries.count())
 
     context = {
         "profile_author": profile_author,
-        "public_entries": public_entries
+        "entries": public_entries
     }
 
     return render(request, 'distribution/profile.html', context)
