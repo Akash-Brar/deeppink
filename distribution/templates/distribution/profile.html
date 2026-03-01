@@ -9,11 +9,99 @@
     
     <section style="background-color: var(--bg-surface); padding: var(--space-6); border-radius: var(--border-radius-lg); border: var(--border-sm) solid var(--secondary-color); margin-bottom: var(--space-8); box-shadow: var(--shadow-md);">
         
-        <h2 style="margin-top: 0;">{{ profile_author.displayName }}</h2>
+        <h2 style="margin-top: 0;">{{ profile_author.displayName }} Profile</h2>
+
+        {% if profile_author.profileImage %}
+            <div style="margin-top: var(--space-4);">
+                <img
+                    src="{{ profile_author.profileImage.url }}"
+                    alt="Profile image"
+                    style="max-width: 140px; border-radius: var(--border-radius-lg); border: var(--border-sm) solid var(--secondary-color);"
+                />
+            </div>
+        {% endif %}
         
+        {% if profile_author.description %}
+            <p style="color: var(--text-muted); margin-top: var(--space-2);">
+                {{ profile_author.description }}
+            </p>
+        {% endif %}
         
         {% if profile_author.github %}
             <p><strong>GitHub:</strong> <a href="{{ profile_author.github }}" target="_blank" style="color: var(--accent-color);">{{ profile_author.github }}</a></p>
+        {% endif %}
+
+        {% if is_owner %}
+        <hr style="margin: var(--space-6) 0; border: none; border-top: 1px solid var(--secondary-color);" />
+
+        <div style="display:flex; align-items:center; gap: var(--space-3);">
+
+            <button
+            type="button"
+            id="edit-toggle-btn"
+            class="btn"
+            aria-expanded="false"
+            aria-controls="edit-profile-form"
+            >
+            Edit Profile
+            </button>
+        </div>
+
+        <form
+            id="edit-profile-form"
+            method="post"
+            action="{% url 'distribution:profile-edit' profile_author.serial %}"
+            enctype="multipart/form-data"
+            style="display:none; margin-top: var(--space-4); display: none; gap: var(--space-4); max-width: 520px;"
+        >
+            {% csrf_token %}
+
+            <label>
+            <div style="margin-bottom: var(--space-1);">Display Name</div>
+            <input type="text" name="displayName" value="{{ profile_author.displayName }}" required style="width: 100%;">
+            </label>
+
+            <label>
+            <div style="margin-bottom: var(--space-1);">Description</div>
+            <textarea name="description" rows="4" style="width: 100%;">{{ profile_author.description }}</textarea>
+            </label>
+
+            <label>
+            <div style="margin-bottom: var(--space-1);">GitHub URL</div>
+            <input type="url" name="github" value="{{ profile_author.github }}" style="width: 100%;">
+            </label>
+
+            <label>
+            <div style="margin-bottom: var(--space-1);">Profile Image</div>
+            <input type="file" name="profileImage" accept="image/*">
+            </label>
+
+            <div style="display:flex; gap: var(--space-3);">
+            <button type="submit" class="btn">Save</button>
+            <button type="button" id="edit-cancel-btn" class="btn">Cancel</button>
+            </div>
+        </form>
+
+        <script>
+            (function () {
+            const btn = document.getElementById("edit-toggle-btn");
+            const form = document.getElementById("edit-profile-form");
+            const cancel = document.getElementById("edit-cancel-btn");
+
+            function setOpen(open) {
+                form.style.display = open ? "grid" : "none";
+                btn.setAttribute("aria-expanded", open ? "true" : "false");
+                btn.textContent = open ? "Hide Editor" : "Edit Profile";
+            }
+
+            btn.addEventListener("click", () => {
+                const isOpen = form.style.display !== "none";
+                setOpen(!isOpen);
+            });
+
+            cancel.addEventListener("click", () => setOpen(false));
+            })();
+        </script>
         {% endif %}
         
     </section>

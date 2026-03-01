@@ -15,6 +15,7 @@ from .external_api import sync_github_activity
 import requests
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
+from django.contrib import messages
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -69,20 +70,43 @@ def profile_view(request, serial):
     public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
     print("FOUND ENTRIES:", public_entries.count())
 
+    is_owner = request.user.is_authenticated and profile_author.user == request.user
+
     context = {
         "profile_author": profile_author,
-        "entries": public_entries
+        "entries": public_entries,
+        "is_owner": is_owner,
     }
 
     return render(request, 'distribution/profile.html', context)
-
-
 
 
 #This decorator ensures that only logged in users can access the home page. If a user tries to access it without being logged in, they will be redirected to the login page.
 @login_required(login_url='/login/')
 def home_page(request):
     return render(request, 'distribution/home_page.html')
+
+@login_required(login_url='/login/')
+def profile_edit_view(request, serial):
+    author = get_object_or_404(Author, serial=serial)
+
+    if request.user != author.user:
+        return redirect("distribution:profile", serial=serial)
+
+    if request.method == "POST":
+        # text fields
+        author.displayName = request.POST.get("displayName", author.displayName).strip()
+        author.description = request.POST.get("description", author.description)
+        author.github = request.POST.get("github", author.github)
+
+        # file field
+        if "profileImage" in request.FILES:
+            author.profileImage = request.FILES["profileImage"]
+
+        author.save()
+        return redirect("distribution:profile", serial=serial)
+    
+    return redirect("distribution:profile", serial=serial)
 
 def entry_detail_page(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)

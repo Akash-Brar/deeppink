@@ -14,6 +14,7 @@ urlpatterns = [
     path('logout/', auth_views.LogoutView.as_view(next_page='/login/'), name='logout'),
 
     path('authors/<uuid:serial>/', views.profile_view, name='profile'), # For viewing an author's profile page
+    path('authors/<uuid:serial>/edit/', views.profile_edit_view, name='profile-edit'),
 
     path('', views.home_page, name='home'),
 
