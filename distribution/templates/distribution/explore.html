@@ -5,24 +5,22 @@
 {% endblock %}
 
 {% block content %}
+
 <h2>Explore</h2>
 
 {% if entries %}
   {% for entry in entries %}
     <div class="entry-card">
-
-      <div class="entry-header">
+      <div class="entry-meta">
         <strong>{{ entry.author.displayName }}</strong>
-        <span class="entry-date">{{ entry.published|date:"M d, Y" }}</span>
+        <span class="entry-meta-right">{{ entry.published|date:"M d, Y" }}</span>
       </div>
-
-      <h3>{{ entry.title }}</h3>
-      <p>{{ entry.content }}</p>
-
+      <h3 class="entry-title">{{ entry.title }}</h3>
+      <p class="entry-content">{{ entry.content }}</p>
     </div>
   {% endfor %}
 {% else %}
-  <p>No public entries yet!</p>
+  <p class="empty-message">No public entries yet!</p>
 {% endif %}
 
 {% endblock %}

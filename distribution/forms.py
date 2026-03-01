@@ -6,6 +6,7 @@
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
+from .models import Entry
 
 class AuthorRegistrationForm(UserCreationForm):
     displayName = forms.CharField(
@@ -22,3 +23,15 @@ class AuthorRegistrationForm(UserCreationForm):
         model = User
         # UserCreationForm automatically handles the password confirmation fields, so we only need the basic User fields here
         fields = ['username', 'email']
+
+
+class EntryForm(forms.Form):
+    title = forms.CharField(max_length=255)
+    description = forms.CharField(required=False)
+    content = forms.CharField(widget=forms.Textarea)
+    contentType = forms.ChoiceField(choices=Entry.ContentType.choices)
+    visibility = forms.ChoiceField(choices=[
+        (Entry.Visibility.PUBLIC, 'Public'),
+        (Entry.Visibility.UNLISTED, 'Unlisted'),
+        (Entry.Visibility.FRIENDS, 'Friends Only'),
+    ])

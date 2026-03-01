@@ -12,6 +12,7 @@ from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySeriali
 from django.shortcuts import get_object_or_404
 import requests
 from django.db.models import Q
+from .forms import AuthorRegistrationForm, EntryForm
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -645,19 +646,12 @@ def entry_likes_api(request, author_serial, entry_serial):
 
 @login_required(login_url='/login/')
 def stream_view(request):
-    """
-    Shows the main feed for the logged in author.
-    - PUBLIC entries from everyone
-    - UNLISTED entries from authors they follow
-    - FRIENDS only entries from mutual followers (friends)
-    - Their own entries always
-    """
     current_author = get_object_or_404(Author, user=request.user)
 
     # Who the current author follows
     following = current_author.following.all()
 
-    # Who follows the current author back (mutual = friends)
+    # Mutual followers = friends
     friends = following & current_author.followers.all()
 
     entries = Entry.objects.exclude(
@@ -676,14 +670,36 @@ def stream_view(request):
 
 
 def explore_view(request):
-    """
-    Shows all PUBLIC entries to anyone, no login required.
-    Think of it like a public discover page.
-    """
+    # All PUBLIC entries - local and received from other nodes
     entries = Entry.objects.filter(
         visibility=Entry.Visibility.PUBLIC
     ).order_by('-published')
 
     return render(request, 'distribution/explore.html', {
         'entries': entries
+    })
+
+
+@login_required(login_url='/login/')
+def create_entry_view(request):
+    # Get the current author
+    current_author = get_object_or_404(Author, user=request.user)
+
+    if request.method == 'POST':
+        form = EntryForm(request.POST)
+        if form.is_valid():
+            Entry.objects.create(
+                author=current_author,
+                title=form.cleaned_data['title'],
+                description=form.cleaned_data['description'],
+                content=form.cleaned_data['content'],
+                contentType=form.cleaned_data['contentType'],
+                visibility=form.cleaned_data['visibility'],
+            )
+            return redirect('distribution:stream')
+    else:
+        form = EntryForm()
+
+    return render(request, 'distribution/create_entry.html', {
+        'form': form
     })

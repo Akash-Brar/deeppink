@@ -38,6 +38,7 @@ urlpatterns = [
 
     path('stream/', views.stream_view, name='stream'),
     path('explore/', views.explore_view, name='explore'),
+    path('entries/create/', views.create_entry_view, name='create-entry'),
 
 
 ]

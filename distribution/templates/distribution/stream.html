@@ -5,25 +5,28 @@
 {% endblock %}
 
 {% block content %}
-<h2>My Stream</h2>
+
+<div class="page-header">
+  <h2>My Stream</h2>
+  <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
+</div>
 
 {% if entries %}
   {% for entry in entries %}
     <div class="entry-card">
-
-      <div class="entry-header">
+      <div class="entry-meta">
         <strong>{{ entry.author.displayName }}</strong>
-        <span class="entry-visibility">{{ entry.visibility }}</span>
-        <span class="entry-date">{{ entry.published|date:"M d, Y" }}</span>
+        <div class="entry-meta-right">
+          <span>{{ entry.visibility }}</span>
+          <span>{{ entry.published|date:"M d, Y" }}</span>
+        </div>
       </div>
-
-      <h3>{{ entry.title }}</h3>
-      <p>{{ entry.content }}</p>
-
+      <h3 class="entry-title">{{ entry.title }}</h3>
+      <p class="entry-content">{{ entry.content }}</p>
     </div>
   {% endfor %}
 {% else %}
-  <p>Nothing here yet! Follow some authors to see their posts.</p>
+  <p class="empty-message">Nothing here yet! Follow some authors to see their posts.</p>
 {% endif %}
 
 {% endblock %}
