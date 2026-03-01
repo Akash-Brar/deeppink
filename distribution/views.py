@@ -1,7 +1,7 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
-from django.http import Http404
+from django.http import Http404,HttpResponseForbidden
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
@@ -12,7 +12,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
-import requests
+import requests,base64
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 from django.contrib import messages
@@ -775,17 +775,52 @@ def create_entry_view(request):
     current_author = get_object_or_404(Author, user=request.user)
 
     if request.method == 'POST':
-        form = EntryForm(request.POST)
+        form = EntryForm(request.POST, request.FILES)   
+        #added this to allow uploading images in entry
+        image_file = request.FILES.get("image")
+
         if form.is_valid():
+            ctype = form.cleaned_data["contentType"]
+            image = form.cleaned_data.get("image")
+
+            # IMAGE POSTS
+            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+
+                if not image:
+                    form.add_error("image", "Please upload an image.")
+                    return render(request, "distribution/create_entry.html", {"form": form})
+
+                # convert uploaded image to base64
+                raw_bytes = image.read()
+                b64 = base64.b64encode(raw_bytes).decode("utf-8")
+
+                Entry.objects.create(
+                    author=current_author,
+                    title=form.cleaned_data["title"],
+                    description=form.cleaned_data["description"],
+                    content=b64,
+                    contentType=ctype,
+                    visibility=form.cleaned_data["visibility"],
+                )
+
+                return redirect("distribution:stream")
+
+            # TEXT / MARKDOWN POSTS
+            content = (form.cleaned_data.get("content") or "").strip()
+            if not content:
+                form.add_error("content", "Content is required for non-image posts.")
+                return render(request, "distribution/create_entry.html", {"form": form})
+
             Entry.objects.create(
                 author=current_author,
-                title=form.cleaned_data['title'],
-                description=form.cleaned_data['description'],
-                content=form.cleaned_data['content'],
-                contentType=form.cleaned_data['contentType'],
-                visibility=form.cleaned_data['visibility'],
+                title=form.cleaned_data["title"],
+                description=form.cleaned_data["description"],
+                content=content,
+                contentType=ctype,
+                visibility=form.cleaned_data["visibility"],
             )
-            return redirect('distribution:stream')
+
+            return redirect("distribution:stream")
     else:
         form = EntryForm()
 
@@ -794,6 +829,86 @@ def create_entry_view(request):
     })
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
+
+@login_required(login_url="/login/")
+def edit_entry_view(request, entry_serial):
+    current_author = get_object_or_404(Author, user=request.user)
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    if entry.author != current_author:
+        return HttpResponseForbidden("Not allowed")
+    if entry.visibility == Entry.Visibility.DELETED:
+        return HttpResponseForbidden("Cannot edit a deleted entry")
+
+    if request.method == "POST":
+        form = EntryForm(request.POST, request.FILES)
+        if form.is_valid():
+            ctype = form.cleaned_data["contentType"]
+
+            entry.title = form.cleaned_data["title"]
+            entry.description = form.cleaned_data["description"]
+            entry.visibility = form.cleaned_data["visibility"]
+            entry.contentType = ctype
+
+            # An Image
+            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                image = form.cleaned_data.get("image")
+
+                # If they uploaded a new image, replace it
+                if image:
+                    if image.size > 2 * 1024 * 1024:
+                        form.add_error("image", "Image too large (max 2MB).")
+                        return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+                    raw_bytes = image.read()
+                    entry.content = base64.b64encode(raw_bytes).decode("utf-8")
+                # If they didn't upload a new one,
+                # just keep the existing base64 content (do nothing)
+            
+            #Just text
+            else:
+                content = (form.cleaned_data.get("content") or "").strip()
+                if not content:
+                    form.add_error("content", "Content is required for non-image posts.")
+                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                entry.content = content
+
+            entry.save()
+            return redirect("distribution:entry-detail-page", author_serial=entry.author.serial, entry_serial=entry.serial)
+
+    else:
+        initial = {
+            "title": entry.title,
+            "description": entry.description,
+            "visibility": entry.visibility,
+            "contentType": entry.contentType,
+        }
+        # For image posts, don't prefill the textarea with base64
+        if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+            initial["content"] = ""
+        else:
+            initial["content"] = entry.content
+
+        form = EntryForm(initial=initial)
+
+    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+
+@login_required(login_url="/login/")
+def delete_entry_view(request, entry_serial):
+    current_author = get_object_or_404(Author, user=request.user)
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    # Only the entry author can delete
+    if entry.author != current_author:
+        return HttpResponseForbidden("Not allowed")
+
+    if request.method == "POST":
+        entry.visibility = Entry.Visibility.DELETED
+        entry.save(update_fields=["visibility"])
+        return redirect("distribution:stream")
+
+    return render(request, "distribution/delete_entry.html", {"entry": entry})
 
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])

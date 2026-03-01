@@ -13,16 +13,45 @@
     Published: {{ entry.published }}<br />
     Visibility: {{ entry.visibility }}
   </p>
-
+  {% if user.is_authenticated and entry.author.user == user and entry.visibility != "DELETED" %}
+  <p>
+    <a href="{% url 'distribution:entry-edit' entry.serial %}">Edit</a>
+    |
+    <a href="{% url 'distribution:entry-delete' entry.serial %}">Delete</a>
+  </p>
+  {% endif %}
   {% if entry.description %}
     <p><em>{{ entry.description }}</em></p>
   {% endif %}
 
   <hr />
 
-  <div style="white-space: pre-wrap;">
-    {{ entry.content }}
+  {% if entry.contentType == "image" %}
+  <div>
+    <img
+      src="{{ entry.content }}"
+      alt="{{ entry.title }}"
+      style="max-width: 100%; border-radius: 12px;"
+    />
   </div>
+  {% else %}
+  <div style="white-space: pre-wrap;">
+  {% if entry.contentType == "image/png;base64" %}
+    <img
+      src="data:image/png;base64,{{ entry.content }}"
+      alt="{{ entry.title }}"
+      style="max-width: 100%; border-radius: 12px;"
+    />
+  {% elif entry.contentType == "image/jpeg;base64" %}
+    <img
+      src="data:image/jpeg;base64,{{ entry.content }}"
+      alt="{{ entry.title }}"
+      style="max-width: 100%; border-radius: 12px;"
+    />
+  {% else %}
+    {{ entry.content }}
+  {% endif %}
+</div>
 
   <hr />
 
@@ -70,4 +99,5 @@
       });
     })();
   </script>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,49 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>Edit Entry - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+<h2>Edit Entry</h2>
+
+<form method="POST" enctype="multipart/form-data" style="
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 600px;
+">
+  {% csrf_token %}
+
+  <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+    <label style="font-weight: var(--font-semi-bold);">Title</label>
+    {{ form.title }}
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+    <label style="font-weight: var(--font-semi-bold);">Description</label>
+    {{ form.description }}
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+    <label style="font-weight: var(--font-semi-bold);">Content</label>
+    {{ form.content }}
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+    <label style="font-weight: var(--font-semi-bold);">Content Type</label>
+    {{ form.contentType }}
+  </div>
+
+  <label>Replace Image (optional)</label>
+  <input type="file" name="image" accept="image/png,image/jpeg">
+
+  <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+    <label style="font-weight: var(--font-semi-bold);">Visibility</label>
+    {{ form.visibility }}
+  </div>
+
+  <button type="submit">Save</button>
+</form>
+
+{% endblock %}

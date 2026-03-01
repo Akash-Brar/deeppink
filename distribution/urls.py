@@ -41,6 +41,9 @@ urlpatterns = [
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_crud, name='author-entry-detail'),
     path("api/authors/<uuid:author_serial>/entries/mine/", views.my_entries_api, name="my-entries-api"),
 
+    path("entries/<uuid:entry_serial>/edit/", views.edit_entry_view, name="entry-edit"),
+    path("entries/<uuid:entry_serial>/delete/", views.delete_entry_view, name="entry-delete"),
+
     path('api/comments/', views.comment_list_api, name='comment-list-api'),
     path('api/comments/<uuid:serial>/', views.comment_detail_api, name='comment-detail-api'),
 
