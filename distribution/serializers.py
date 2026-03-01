@@ -121,14 +121,37 @@ class EntrySerializer(serializers.ModelSerializer):
             "count": count,
             "src": src,
         }
-    
+
+# Christie, Tom. 2026. "Serializer Relations: Inspecting Relationships." Django REST Framework. https://www.django-rest-framework.org/api-guide/relations/#inspecting-relationships
+class URLToEntryField(serializers.RelatedField):
+    """
+    Field that will serialize to and Entry URL but deserialize to an Entry
+    """
+    def to_representation(self, entry):
+        return entry.id
+    def to_internal_value(self, url):
+        try:
+            return self.get_queryset().get(id=url)
+        except (ObjectDoesNotExist, ValueError, TypeError):
+            raise serializers.ValidationError("Invalid entry ID provided.")
+
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
-    entry = serializers.URLField(source='entry.id', read_only=True)
+    entry = URLToEntryField(queryset=Entry.objects.all()) # Custom field here to go from Entry to FQID and FQID to Entry
     web = serializers.URLField(required=False, allow_null=True)
     likes = serializers.SerializerMethodField()
+
+    """
+    Since entry can't be readonly to have the custom hook we override the __init__ to make it read only after creation.
+    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # If there was a comment actually given
+        if self.instance is not None:
+            self.fields['entry'].read_only = True
     
     class Meta:
         model = Comment
@@ -168,7 +191,7 @@ class CommentSerializer(serializers.ModelSerializer):
             "count": count,
             "src": src,
         }
-    
+
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
@@ -224,36 +247,6 @@ class NotificationSerializer(serializers.ModelSerializer):
 
         # Fallback in the case that it is some unknown type
         return str(target)
-
-    def create(self, validated_data):
-
-        content_id = validated_data.pop('content_id')
-        content_type = validated_data.pop('content_type')
-        content = None
-
-        recipient_serial = validated_data.pop('recipient_serial')
-        recipient = None
-
-        if content_type == 'follow':
-            content = FollowRequest.objects.get(id=content_id)
-        elif content_type == 'like':
-            content = Like.objects.get(id=content_id)
-        elif content_type == 'entry':
-            content = Entry.objects.get(id=content_id)
-        elif content_type == 'comment':
-            content = Comment.objects.get(id=content_id)
-
-        if not content:
-            raise serializers.ValidationError(f"Could not find {content_type} object with ID: {content_id}")
-
-        try:
-            recipient = Author.objects.get(serial=recipient_serial)
-        except Author.DoesNotExist:
-            raise serializers.ValidationError(f"Recipient not found with Serial: {recipient_serial}")
-
-        # Then we create the object and return
-        notification = Notification.objects.create(recipient=recipient, content=content, **validated_data)
-        return notification
 
 class HostedImageSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()

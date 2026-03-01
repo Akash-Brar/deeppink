@@ -5,6 +5,7 @@ from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 # https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
+from django.utils import timezone
 
 class Author(models.Model):
     # FQID (Fully Qualified ID) is the primary key. E.g., http://127.0.0.1:8000/api/authors/123
@@ -24,6 +25,9 @@ class Author(models.Model):
     github = models.URLField(blank=True, null=True)
     profileImage = models.ImageField(upload_to="profile_pics/", blank=True, null=True)
     web = models.URLField(max_length=500, blank=True, null=True)
+
+    # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
+    remote = models.BooleanField(null=False, default=False)
 
     def save(self, *args, **kwargs):
         if not self.id:
@@ -62,7 +66,7 @@ class Entry(models.Model):
     description = models.TextField(blank=True)
     contentType = models.CharField(max_length=50, choices=ContentType.choices, default=ContentType.PLAIN)
     content = models.TextField()
-    published = models.DateTimeField(auto_now_add=True)
+    published = models.DateTimeField(default=timezone.now)
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
@@ -100,7 +104,7 @@ class Comment(models.Model):
     
     comment = models.TextField()
     contentType = models.CharField(max_length=50, default='text/markdown')
-    published = models.DateTimeField(auto_now_add=True)
+    published = models.DateTimeField(default=timezone.now)
     web = models.URLField(max_length=500, blank=True, null=True)
 
     def save(self, *args, **kwargs):
@@ -119,7 +123,7 @@ class Like(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     
     object_url = models.URLField(max_length=500) 
-    published = models.DateTimeField(auto_now_add=True)
+    published = models.DateTimeField(default=timezone.now)
 
     def save(self, *args, **kwargs):
         if not self.id:
@@ -203,3 +207,15 @@ class HostedImage(models.Model):
 
     def __str__(self):
         return f"HostedImage {self.serial}"
+
+class RemoteNode(models.Model):
+    host = models.URLField(primary_key=True, max_length=500, blank=False, null=False)
+
+    username = models.CharField(max_length=200, blank=False, null=False)
+    password = models.CharField(max_length=200, blank=False, null=False)
+
+class Message(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    node = models.ForeignKey(RemoteNode, on_delete=models.CASCADE, related_name='+')
+
+    payload = models.JSONField(default=dict)

@@ -31,7 +31,10 @@ urlpatterns = [
     path('api/authors/<uuid:recipient_serial>/inbox/<uuid:notification_serial>/', views.inbox_detail_api, name='inbox-detail-api'),  # For getting the details of a specific notificaiton
 
     path('api/authors/<uuid:author_serial>/followers/', views.follower_list_api, name='follower-list-api'),
-    path('api/authors/<uuid:author_serial>/followers/<path:foreign_author_fqid>', views.follower_api, name='follower-api'),
+    path('api/authors/<uuid:author_serial>/followers/<path:foreign_author_fqid>', views.follow_response_api, name='follower-api'),
+    path('api/authors/<uuid:author_serial>/following/', views.following_list_api, name='following-list-api'),
+    path('api/authors/<uuid:author_serial>/following/<path:foreign_author_fqid>', views.following_api, name='following-api'),
+    path('api/authors/<uuid:author_serial>/follow_requests/', views.follow_request_list_api, name='follow-request-list-api'),
 
     path('api/entries/', views.entry_list_api, name='entry-list-api'),
     path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),
@@ -44,6 +47,14 @@ urlpatterns = [
     path('api/comments/<uuid:serial>/', views.comment_detail_api, name='comment-detail-api'),
 
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/", views.entry_comments_api, name="entry-comments-api"),
+    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/likes/", views.entry_likes_api, name="entry-likes-api"),
+    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/", views.comment_likes_api, name="comment-likes-api"),
+    
+    path("api/authors/<uuid:author_serial>/liked/", views.liked_list_api, name="liked-list-api"),
+    path("api/authors/<uuid:author_serial>/liked/<uuid:like_serial>/", views.liked_detail_api, name="liked-detail-api"),
+    
+    path("api/authors/<uuid:author_serial>/commented/", views.commented_list_api, name="commented-list-api"),
+    path("api/authors/<uuid:author_serial>/commented/<uuid:comment_serial>/", views.commented_detail_api, name="commented-detail-api"),
 
     path('stream/', views.stream_view, name='stream'),
     path('explore/', views.explore_view, name='explore'),

@@ -6,17 +6,50 @@
 <script>
   document.querySelectorAll(".api-btn").forEach((button) => {
     button.addEventListener("click", function () {
-      console.log(this.dataset.notification);
       const serial = this.dataset.serial;
       const notification = JSON.parse(
         document.getElementById("notification-json-" + serial).textContent,
       );
       const action = this.dataset.action;
       const author_serial = notification.content.actor.serial;
-      const foreign_author_fqid = notification.content.object.id;
+      const foreign_author_fqid = encodeURIComponent(notification.content.object.id);
 
       if (action == "accept") {
-        payload = {};
+        fetch(
+          `api/authors/${author_serial}/followers/${foreign_author_fqid}`,
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': '{{ CSRFToken }}'
+            }
+          }
+        ).then((response) => {
+          if (!response.ok) throw new Error("Failed to POST follow response");
+          response.json().then(() => {
+            console.log(`Successfully responded to follow request ${notification.content.object.displayName}`)
+          })
+        }).catch(() => {
+          console.error("Error PUTing follow response:", error)
+        })
+      } else if (action == "refuse") {
+        fetch(
+          `api/authors/${author_serial}/followers/${foreign_author_fqid}`,
+          {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': '{{ CSRFToken }}'
+            }
+          }
+        ).then((response) => {
+          if (!response.ok) throw new Error("Failed to POST follow response");
+          response.json().then(() => {
+            console.log(`Successfully responded to follow request ${notification.content.object.displayName}`)
+          })
+        }).catch(() => {
+          console.error("Error PUTing follow response:", error)
+        })
       }
     });
   });
