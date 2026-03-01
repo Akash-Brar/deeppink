@@ -13,6 +13,9 @@
         <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:stream' %}">Stream</a>
         <a href="{% url 'distribution:explore' %}">Explore</a>  
+        {% if user.is_authenticated %}
+            <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
+        {% endif %}
       </div>
     </nav>
 

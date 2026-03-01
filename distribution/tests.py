@@ -1,7 +1,7 @@
 import base64
 import io
 import tempfile
-from django.test import override_settings
+from django.test import override_settings, TestCase
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -9,18 +9,18 @@ from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, Comment
+from .models import Author, Entry, Comment, HostedImage
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
-class APISmokeTests(APITestCase):
+class BaseAPITest(APITestCase):
     def setUp(self):
         # Users
         self.user1 = User.objects.create_user(username="u1", password="pass12345")
         self.user2 = User.objects.create_user(username="u2", password="pass12345")
 
-        # Authors (your model auto-builds id from host + serial)
+        # Authors
         self.author1 = Author.objects.create(
             user=self.user1,
             host="http://testserver/",
@@ -108,7 +108,7 @@ class APISmokeTests(APITestCase):
         res = self.client.put(
             url,
             data={
-                "displayName": self.author1.displayName,  # safe to include even with partial=True
+                "displayName": self.author1.displayName,
                 "profileImage": fake_png,
             },
             format="multipart",
@@ -192,3 +192,272 @@ class APISmokeTests(APITestCase):
         self.assertEqual(res.status_code, 201)
         self.assertEqual(res.data["type"], "comment")
         self.assertEqual(res.data["comment"], "Second!")
+
+
+class EntryShareLinkHTMLTests(TestCase):
+    """
+    Tests the HTML entry page used for the Copy Link button.
+    Route: /authors/<author_serial>/entries/<entry_serial>/  (entry-detail-page)
+    """
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="u2", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Author One",
+            github="https://github.com/author1",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Author Two",
+            github="https://github.com/author2",
+        )
+
+        self.entry_public = Entry.objects.create(
+            author=self.author1,
+            title="Public Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.PUBLIC,
+        )
+
+        self.entry_friends = Entry.objects.create(
+            author=self.author1,
+            title="Friends Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.FRIENDS,
+        )
+
+        self.entry_deleted = Entry.objects.create(
+            author=self.author1,
+            title="Deleted Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.DELETED,
+        )
+
+    # ------------------------------------------------------------
+    # Test that a PUBLIC entry detail page:
+    # - Returns HTTP 200
+    # - Contains the FQID (entry.id)
+    # - Contains the Copy Link button and required HTML elements
+    # ------------------------------------------------------------
+    def test_entry_detail_page_public_renders_and_contains_copy_link_markup(self):
+        url = reverse(
+            "distribution:entry-detail-page",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        # Share link should be the FQID (entry.id)
+        self.assertContains(res, self.entry_public.id)
+
+        # The button + code element IDs your template uses
+        self.assertContains(res, 'id="shareLink"')
+        self.assertContains(res, 'id="copyLinkBtn"')
+        self.assertContains(res, 'id="copyStatus"')
+
+    # ------------------------------------------------------------
+    # Test that a FRIENDS-only entry:
+    # - Returns 404 when accessed by an unauthenticated user
+    # ------------------------------------------------------------
+    def test_entry_detail_page_friends_not_authenticated_404(self):
+        # The view raises Http404 for friends-only when not authenticated. :contentReference[oaicite:1]{index=1}
+        url = reverse(
+            "distribution:entry-detail-page",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 404)
+
+    # ------------------------------------------------------------
+    # Test that a DELETED entry:
+    # - Returns 404 and cannot be viewed
+    # ------------------------------------------------------------
+    def test_entry_detail_page_deleted_404(self):
+        # The view raises Http404 for deleted entries. :contentReference[oaicite:2]{index=2}
+        url = reverse(
+            "distribution:entry-detail-page",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 404)
+
+
+class EntryShareLinkAPITests(APITestCase):
+    """
+    Tests the FQID API endpoint you copy/share:
+    /api/authors/<author_serial>/entries/<entry_serial>/  (author-entry-detail)
+    """
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="u2", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Author One",
+            github="https://github.com/author1",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Author Two",
+            github="https://github.com/author2",
+        )
+
+        self.entry_public = Entry.objects.create(
+            author=self.author1,
+            title="Public Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.PUBLIC,
+        )
+
+        self.entry_unlisted = Entry.objects.create(
+            author=self.author1,
+            title="Unlisted Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.UNLISTED,
+        )
+
+        self.entry_friends = Entry.objects.create(
+            author=self.author1,
+            title="Friends Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.FRIENDS,
+        )
+
+        self.entry_deleted = Entry.objects.create(
+            author=self.author1,
+            title="Deleted Entry",
+            description="desc",
+            contentType="text/plain",
+            content="hi",
+            visibility=Entry.Visibility.DELETED,
+        )
+
+    # ------------------------------------------------------------
+    # Test that a PUBLIC entry:
+    # - Can be retrieved via GET
+    # - Returns HTTP 200
+    # - Returns correct entry data including correct FQID
+    # ------------------------------------------------------------
+    def test_author_entry_detail_get_public_returns_200(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["type"], "entry")
+        self.assertEqual(res.data["id"], self.entry_public.id)
+
+    # ------------------------------------------------------------
+    # Test that an UNLISTED entry:
+    # - Can still be accessed directly via its FQID
+    # - Returns HTTP 200
+    # ------------------------------------------------------------
+    def test_author_entry_detail_get_unlisted_returns_200(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_unlisted.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["id"], self.entry_unlisted.id)
+
+    # ------------------------------------------------------------
+    # Test that a DELETED entry:
+    # - Cannot be accessed via GET
+    # - Returns HTTP 404
+    # ------------------------------------------------------------
+    def test_author_entry_detail_get_deleted_returns_404(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND, res.data)
+
+    # ------------------------------------------------------------
+    # Test that a FRIENDS-only entry:
+    # - Cannot be accessed by an anonymous user
+    # - Returns 401 or 404 depending on implementation
+    # ------------------------------------------------------------
+    def test_author_entry_detail_get_friends_unauthenticated_denied(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
+        )
+        res = self.client.get(url)
+
+        # Depending on your exact implementation of FRIENDS, this might be 401 or 404.
+        self.assertIn(res.status_code, [status.HTTP_401_UNAUTHORIZED, status.HTTP_404_NOT_FOUND])
+
+    # ------------------------------------------------------------
+    # Test that a FRIENDS-only entry:
+    # - Can be accessed by an authenticated user (currently owner)
+    # - Returns 200 if allowed by implementation
+    # ------------------------------------------------------------
+    def test_author_entry_detail_get_friends_authenticated_allows(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
+        )
+        self.client.login(username="u1", password="pass12345")  # owner is authenticated
+        res = self.client.get(url)
+
+        # If our code treats "authenticated == allowed" for FRIENDS,
+        # this should be 200. If we later add true friend checks, update this.
+        self.assertIn(res.status_code, [status.HTTP_200_OK, status.HTTP_403_FORBIDDEN], res.data)
+
+
+class HostedImageAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="admin", password="pass")
+        self.user.is_staff = True
+        self.user.save()
+
+        self.author = Author.objects.create(
+            user=self.user,
+            host="http://testserver/",
+            displayName="Admin",
+        )
+
+    def test_admin_can_upload_image(self):
+        self.client.login(username="admin", password="pass")
+
+        img = SimpleUploadedFile(
+            "test.png",
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00",
+            content_type="image/png",
+        )
+
+        res = self.client.post("/api/images/", {"image": img, "alt": "x"}, format="multipart")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertIn("url", res.data)
+        self.assertTrue(res.data["url"].startswith("http://testserver/media/"))
+
+    def test_non_admin_forbidden(self):
+        u2 = User.objects.create_user(username="u2", password="pass")
+        Author.objects.create(user=u2, host="http://testserver/", displayName="u2")
+
+        self.client.login(username="u2", password="pass")
+        img = SimpleUploadedFile("test.png", b"notreallypng", content_type="image/png")
+        res = self.client.post("/api/images/", {"image": img}, format="multipart")
+        self.assertEqual(res.status_code, 403)

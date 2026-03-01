@@ -1,0 +1,73 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+  <title>{{ entry.title }} - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+  <h2>Entry</h2>
+
+  <p>
+    <strong>{{ entry.title }}</strong><br />
+    By {{ entry.author.displayName }}<br />
+    Published: {{ entry.published }}<br />
+    Visibility: {{ entry.visibility }}
+  </p>
+
+  {% if entry.description %}
+    <p><em>{{ entry.description }}</em></p>
+  {% endif %}
+
+  <hr />
+
+  <div style="white-space: pre-wrap;">
+    {{ entry.content }}
+  </div>
+
+  <hr />
+
+  <p>
+    Share link (FQID):<br />
+    <code id="shareLink">{{ share_url }}</code>
+  </p>
+
+  <button type="button" id="copyLinkBtn">Copy Link</button>
+  <span id="copyStatus" style="margin-left: 8px;"></span>
+
+  <script>
+    (function () {
+      const btn = document.getElementById("copyLinkBtn");
+      const status = document.getElementById("copyStatus");
+      const linkEl = document.getElementById("shareLink");
+
+      async function copyText(text) {
+        // Works on https or localhost
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        // Fallback
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+
+      btn.addEventListener("click", async () => {
+        const url = linkEl.textContent.trim();
+        try {
+          await copyText(url);
+          status.textContent = "Copied!";
+          setTimeout(() => (status.textContent = ""), 1200);
+        } catch (e) {
+          status.textContent = "Copy failed — select the link and copy it.";
+        }
+      });
+    })();
+  </script>
+{% endblock %}

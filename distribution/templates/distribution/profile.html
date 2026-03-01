@@ -1,0 +1,45 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>{{ profile_author.displayName }} Profile</title>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+    
+    <section style="background-color: var(--bg-surface); padding: var(--space-6); border-radius: var(--border-radius-lg); border: var(--border-sm) solid var(--secondary-color); margin-bottom: var(--space-8); box-shadow: var(--shadow-md);">
+        
+        <h2 style="margin-top: 0;">{{ profile_author.displayName }}</h2>
+        
+        
+        {% if profile_author.github %}
+            <p><strong>GitHub:</strong> <a href="{{ profile_author.github }}" target="_blank" style="color: var(--accent-color);">{{ profile_author.github }}</a></p>
+        {% endif %}
+        
+    </section>
+
+    <section>
+        <h3>Public Entries</h3>
+        
+        <ul>
+            {% for entry in entries %}
+            <li class="notification" style="margin-bottom: var(--space-4);">
+                
+                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">{{ entry.title }}</h4>
+                <p class="timestamp" style="margin-top: 0;">{{ entry.published|date:"M d, Y, h:i a" }}</p>
+                
+                {% if entry.description %}
+                    <p style="font-style: italic; color: var(--text-muted);">{{ entry.description }}</p>
+                {% endif %}
+                
+                <p>{{ entry.content }}</p>
+                
+            </li>
+            {% empty %}
+            <li style="color: var(--text-muted);">This author hasn't made any public posts yet.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+</main>
+{% endblock %}

@@ -1,15 +1,17 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
+from django.http import Http404
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification
-from django.contrib.auth.decorators import login_required
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
+from django.contrib.auth.decorators import login_required, user_passes_test
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer
+from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
+from .external_api import sync_github_activity
 import requests
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
@@ -54,10 +56,56 @@ def signup_view(request):
 def pending_approval_view(request):
     return render(request, 'distribution/pending-approval.html')
 
+
+def profile_view(request, serial):
+    """
+    This renders the public html profile page for a specific author. It will also include their public entries.
+    """
+
+    profile_author = get_object_or_404(Author, serial=serial)
+
+    sync_github_activity(profile_author) # fetch latest github activity for this author and save as entries before rendering profile
+
+    public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
+    print("FOUND ENTRIES:", public_entries.count())
+
+    context = {
+        "profile_author": profile_author,
+        "entries": public_entries
+    }
+
+    return render(request, 'distribution/profile.html', context)
+
+
+
+
 #This decorator ensures that only logged in users can access the home page. If a user tries to access it without being logged in, they will be redirected to the login page.
 @login_required(login_url='/login/')
 def home_page(request):
     return render(request, 'distribution/home_page.html')
+
+def entry_detail_page(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # Visibility rules (match what your API is doing)
+    if entry.visibility == Entry.Visibility.DELETED:
+        raise Http404("Entry not found")
+
+    if entry.visibility == Entry.Visibility.FRIENDS:
+        if not request.user.is_authenticated:
+            # you can redirect to login if you prefer
+            raise Http404("Entry not found")
+
+        # TODO: replace with real “friends” check if you implement it later
+
+    # PUBLIC and UNLISTED: anyone can view
+    share_url = entry.id  # FQID to copy/share
+
+    return render(request, "distribution/entry_detail.html", {
+        "entry": entry,
+        "share_url": entry.id,
+    })
 
 @api_view(['GET', 'POST'])
 def author_list_api(request):
@@ -411,13 +459,30 @@ def create_entry(request,author_serial):
 
     return Response(EntrySerializer(entry).data,status = 201)
 
-@api_view(["PUT", "DELETE"])
+@api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
-    if not request.user.is_authenticated:
-        return Response({"detail": "Authentication required"}, status=401)
 
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
+
+    # ---- GET: anyone who is allowed can view ----
+    if request.method == "GET":
+        if entry.visibility == Entry.Visibility.DELETED:
+            return Response({"detail": "Entry not found"}, status=404)
+
+        if entry.visibility in [Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED]:
+            return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
+
+        if entry.visibility == Entry.Visibility.FRIENDS:
+            if not request.user.is_authenticated:
+                return Response({"detail": "Authentication required"}, status=401)
+            # TODO: if you have real friend logic, check it here
+            return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
+
+        return Response({"detail": "Entry not found"}, status=404)
+    
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=401)
 
     if entry.author != author:
         return Response({"detail": "Entry not found"}, status=404)
@@ -703,3 +768,63 @@ def create_entry_view(request):
     return render(request, 'distribution/create_entry.html', {
         'form': form
     })
+def _require_staff(request):
+    return request.user.is_authenticated and request.user.is_staff
+
+@api_view(["GET", "POST"])
+@parser_classes([MultiPartParser, FormParser])
+def hosted_image_list_api(request):
+    # Node-admin only (staff)
+    if not _require_staff(request):
+        return Response({"error": "Admin only"}, status=403)
+
+    if request.method == "GET":
+        qs = HostedImage.objects.order_by("-published")[:200]
+        return Response(HostedImageSerializer(qs, many=True, context={"request": request}).data)
+
+    # POST (upload)
+    author = get_object_or_404(Author, user=request.user)
+
+    image_file = request.FILES.get("image")
+    if not image_file:
+        return Response({"image": ["This field is required."]}, status=400)
+
+    alt = request.data.get("alt", "")
+
+    hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+    return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
+
+@api_view(["GET"])
+def hosted_image_detail_api(request, serial):
+    if not _require_staff(request):
+        return Response({"error": "Admin only"}, status=403)
+
+    hosted = get_object_or_404(HostedImage, serial=serial)
+    return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+@login_required
+@user_passes_test(lambda u: u.is_staff)
+def image_upload_page(request):
+    if request.method == "POST":
+        image_file = request.FILES.get("image")
+        alt = request.POST.get("alt", "")
+
+        if not image_file:
+            return render(request, "distribution/image_upload.html", {"error": "Please choose an image."})
+
+        author, _ = Author.objects.get_or_create(
+        user=request.user,
+        defaults={
+            "displayName": request.user.username,
+            "host": request.build_absolute_uri("/").rstrip("/"),
+         }
+        )
+        hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+
+        # Build markdown snippet
+        img_url = request.build_absolute_uri(hosted.image.url)
+        md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
+
+        return render(request, "distribution/image_upload.html", {"hosted": hosted, "markdown": md})
+
+    return render(request, "distribution/image_upload.html")
