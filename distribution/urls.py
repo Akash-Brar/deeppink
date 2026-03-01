@@ -40,5 +40,11 @@ urlpatterns = [
     path('explore/', views.explore_view, name='explore'),
     path('entries/create/', views.create_entry_view, name='create-entry'),
 
+    path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_view, name='entry-detail'),
+
+    path('my-entries/', views.my_entries_view, name='my-entries'),
+    path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/delete/', views.delete_entry_view, name='delete-entry'),
+    path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/edit/', views.edit_entry_view, name='edit-entry'),
+
 
 ]

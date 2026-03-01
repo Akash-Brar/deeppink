@@ -1,0 +1,23 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>{{ entry.title }} - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+
+<a href="{% url 'distribution:stream' %}" class="btn" style="margin-bottom: var(--space-4); display: inline-block;">← Back to Stream</a>
+
+<div class="entry-card">
+  <div class="entry-meta">
+    <strong>{{ entry.author.displayName }}</strong>
+    <div class="entry-meta-right">
+      <span>{{ entry.visibility }}</span>
+      <span>{{ entry.published|date:"M d, Y" }}</span>
+    </div>
+  </div>
+  <h3 class="entry-title">{{ entry.title }}</h3>
+  <p class="entry-content">{{ entry.content }}</p>
+</div>
+
+{% endblock %}

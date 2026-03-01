@@ -1,0 +1,59 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>My Entries - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <h2>My Entries</h2>
+  <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
+</div>
+
+{% if entries %}
+  {% for entry in entries %}
+    <div class="entry-card">
+      <div class="entry-meta">
+        <strong>{{ entry.author.displayName }}</strong>
+        <div class="entry-meta-right">
+          <span>{{ entry.visibility }}</span>
+          <span>{{ entry.published|date:"M d, Y" }}</span>
+        </div>
+      </div>
+      <h3 class="entry-title">{{ entry.title }}</h3>
+      <p class="entry-content">{{ entry.content }}</p>
+      <div class="entry-actions">
+        <a href="{% url 'distribution:edit-entry' author_serial=entry.author.serial entry_serial=entry.serial %}" class="btn">Edit</a>
+        <button class="btn btn-danger" onclick="showConfirm('{{ entry.title }}', '{% url 'distribution:delete-entry' author_serial=entry.author.serial entry_serial=entry.serial %}')">Delete</button>
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <p class="empty-message">You haven't made any entries yet!</p>
+{% endif %}
+
+<div id="confirm-modal" class="modal-overlay">
+  <div class="modal-box">
+    <h3>Delete Entry</h3>
+    <p id="confirm-message" style="color: var(--text-muted);"></p>
+    <div class="modal-actions">
+      <button class="btn btn-muted" onclick="hideConfirm()">Cancel</button>
+      <a id="confirm-delete-btn" href="#" class="btn btn-danger">Delete</a>
+    </div>
+  </div>
+</div>
+
+<script>
+  function showConfirm(title, url) {
+    document.getElementById('confirm-message').textContent = 'Are you sure you want to delete "' + title + '"? This cannot be undone.';
+    document.getElementById('confirm-delete-btn').href = url;
+    document.getElementById('confirm-modal').style.display = 'flex';
+  }
+
+  function hideConfirm() {
+    document.getElementById('confirm-modal').style.display = 'none';
+  }
+</script>
+
+{% endblock %}

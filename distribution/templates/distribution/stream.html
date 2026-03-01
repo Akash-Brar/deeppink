@@ -21,7 +21,9 @@
           <span>{{ entry.published|date:"M d, Y" }}</span>
         </div>
       </div>
-      <h3 class="entry-title">{{ entry.title }}</h3>
+      <a href="{% url 'distribution:entry-detail' author_serial=entry.author.serial entry_serial=entry.serial %}">
+        <h3 class="entry-title">{{ entry.title }}</h3>
+      </a>
       <p class="entry-content">{{ entry.content }}</p>
     </div>
   {% endfor %}

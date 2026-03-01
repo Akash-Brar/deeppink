@@ -192,3 +192,211 @@ class APISmokeTests(APITestCase):
         self.assertEqual(res.status_code, 201)
         self.assertEqual(res.data["type"], "comment")
         self.assertEqual(res.data["comment"], "Second!")
+
+
+class StreamTests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="stream_u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="stream_u2", password="pass12345")
+        self.user3 = User.objects.create_user(username="stream_u3", password="pass12345")
+        self.user4 = User.objects.create_user(username="stream_u4", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Stream Author One",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Stream Author Two",
+        )
+        self.author3 = Author.objects.create(
+            user=self.user3,
+            host="http://testserver/",
+            displayName="Stream Author Three",
+        )
+        self.author4 = Author.objects.create(
+            user=self.user4,
+            host="http://testserver/",
+            displayName="Stream Author Four",
+        )
+
+        # author2 follows author1
+        self.author2.following.add(self.author1)
+
+        # author1 and author3 are mutual followers (friends)
+        self.author1.following.add(self.author3)
+        self.author3.following.add(self.author1)
+
+        self.public_entry = Entry.objects.create(
+            author=self.author1,
+            title="Public Entry",
+            content="Everyone can see this",
+            visibility="PUBLIC",
+        )
+        self.unlisted_entry = Entry.objects.create(
+            author=self.author1,
+            title="Unlisted Entry",
+            content="Only followers can see this in stream",
+            visibility="UNLISTED",
+        )
+        self.friends_entry = Entry.objects.create(
+            author=self.author1,
+            title="Friends Entry",
+            content="Only friends can see this",
+            visibility="FRIENDS",
+        )
+        self.deleted_entry = Entry.objects.create(
+            author=self.author1,
+            title="Deleted Entry",
+            content="No one should see this",
+            visibility="DELETED",
+        )
+
+    # -------------------------
+    # STREAM
+    # -------------------------
+
+    def test_stream_requires_login(self):
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertEqual(res.status_code, 302)
+
+    def test_stream_shows_public_entries(self):
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Public Entry")
+
+    def test_stream_hides_deleted_entries(self):
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertNotContains(res, "Deleted Entry")
+
+    def test_stream_shows_unlisted_to_followers(self):
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertContains(res, "Unlisted Entry")
+
+    def test_stream_hides_unlisted_from_non_followers(self):
+        # author4 follows nobody so unlisted should not show
+        self.client.login(username="stream_u4", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertNotContains(res, "Unlisted Entry")
+
+    def test_stream_shows_friends_entry_to_friends(self):
+        self.client.login(username="stream_u3", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertContains(res, "Friends Entry")
+
+    def test_stream_hides_friends_entry_from_non_friends(self):
+        # author2 follows author1 but not mutual so not friends
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertNotContains(res, "Friends Entry")
+
+    def test_stream_sorted_most_recent_first(self):
+        self.client.login(username="stream_u1", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+        content = res.content.decode()
+        self.assertLess(content.index("Friends Entry"), content.index("Public Entry"))
+
+    # -------------------------
+    # EXPLORE
+    # -------------------------
+
+    def test_explore_accessible_without_login(self):
+        res = self.client.get(reverse("distribution:explore"))
+        self.assertEqual(res.status_code, 200)
+
+    def test_explore_shows_only_public_entries(self):
+        res = self.client.get(reverse("distribution:explore"))
+        self.assertContains(res, "Public Entry")
+        self.assertNotContains(res, "Unlisted Entry")
+        self.assertNotContains(res, "Friends Entry")
+        self.assertNotContains(res, "Deleted Entry")
+
+
+     # -------------------------
+     # ENTRY DETAIL
+     # -------------------------
+
+    def test_public_entry_accessible_by_url(self):
+        res = self.client.get(reverse("distribution:entry-detail",
+        kwargs={"author_serial": self.author1.serial, "entry_serial": self.public_entry.serial}))
+        self.assertEqual(res.status_code, 200)
+
+    def test_unlisted_entry_accessible_by_url(self):
+        res = self.client.get(reverse("distribution:entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.unlisted_entry.serial}))
+        self.assertEqual(res.status_code, 200)
+
+    def test_deleted_entry_not_accessible_by_url(self):
+        res = self.client.get(reverse("distribution:entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.deleted_entry.serial}))
+        self.assertEqual(res.status_code, 404)
+
+    def test_friends_entry_not_accessible_without_login(self):
+        res = self.client.get(reverse("distribution:entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.friends_entry.serial}))
+        self.assertEqual(res.status_code, 302)
+
+    # -------------------------
+    # MY ENTRIES
+    # -------------------------
+
+    def test_my_entries_requires_login(self):
+        res = self.client.get(reverse("distribution:my-entries"))
+        self.assertEqual(res.status_code, 302)
+
+    def test_my_entries_shows_own_entries(self):
+        self.client.login(username="stream_u1", password="pass12345")
+        res = self.client.get(reverse("distribution:my-entries"))
+        self.assertContains(res, "Public Entry")
+        self.assertContains(res, "Unlisted Entry")
+        self.assertContains(res, "Friends Entry")
+
+    def test_my_entries_hides_deleted(self):
+        self.client.login(username="stream_u1", password="pass12345")
+        res = self.client.get(reverse("distribution:my-entries"))
+        self.assertNotContains(res, "Deleted Entry")
+
+    def test_delete_entry_soft_deletes(self):
+        self.client.login(username="stream_u1", password="pass12345")
+        res = self.client.get(reverse("distribution:delete-entry",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.public_entry.serial}))
+        self.public_entry.refresh_from_db()
+        self.assertEqual(self.public_entry.visibility, "DELETED")
+
+    def test_delete_entry_non_owner_forbidden(self):
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:delete-entry",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.public_entry.serial}))
+        self.assertEqual(res.status_code, 404)
+
+    def test_edit_entry_updates_content(self):
+        self.client.login(username="stream_u1", password="pass12345")
+        res = self.client.post(reverse("distribution:edit-entry",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.public_entry.serial}),
+            data={
+                'title': 'Updated Title',
+                'description': '',
+                'content': 'Updated content',
+                'contentType': 'text/plain',
+                'visibility': 'PUBLIC',
+            })
+        self.public_entry.refresh_from_db()
+        self.assertEqual(self.public_entry.title, 'Updated Title')
+
+    def test_edit_entry_non_owner_forbidden(self):
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.post(reverse("distribution:edit-entry",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.public_entry.serial}),
+            data={
+                'title': 'Hacked',
+                'description': '',
+                'content': 'Hacked content',
+                'contentType': 'text/plain',
+                'visibility': 'PUBLIC',
+            })
+        self.assertEqual(res.status_code, 404)

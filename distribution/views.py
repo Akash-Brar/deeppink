@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 import requests
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
+from django.http import Http404
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -702,4 +703,95 @@ def create_entry_view(request):
 
     return render(request, 'distribution/create_entry.html', {
         'form': form
+    })
+
+
+def entry_detail_view(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # Deleted entries - nobody can see
+    if entry.visibility == Entry.Visibility.DELETED:
+        raise Http404
+
+    # Friends only - check if friends
+    if entry.visibility == Entry.Visibility.FRIENDS:
+        if not request.user.is_authenticated:
+            return redirect('/login/')
+        current_author = get_object_or_404(Author, user=request.user)
+        following = current_author.following.all()
+        friends = following & current_author.followers.all()
+        if entry.author not in friends and entry.author != current_author:
+            raise Http404
+
+    # PUBLIC and UNLISTED - anyone can see
+    return render(request, 'distribution/entry_detail.html', {
+        'entry': entry
+    })
+
+
+@login_required(login_url='/login/')
+def my_entries_view(request):
+    current_author = get_object_or_404(Author, user=request.user)
+
+    # Show all entries except deleted
+    entries = Entry.objects.filter(
+        author=current_author
+    ).exclude(
+        visibility=Entry.Visibility.DELETED
+    ).order_by('-published')
+
+    return render(request, 'distribution/my_entries.html', {
+        'entries': entries,
+        'current_author': current_author
+    })
+
+
+@login_required(login_url='/login/')
+def delete_entry_view(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # Only the author can delete their own entry
+    if request.user != author.user:
+        raise Http404
+
+    entry.visibility = Entry.Visibility.DELETED
+    entry.save()
+
+    return redirect('distribution:my-entries')
+
+
+@login_required(login_url='/login/')
+def edit_entry_view(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # Only the author can edit their own entry
+    if request.user != author.user:
+        raise Http404
+
+    if request.method == 'POST':
+        form = EntryForm(request.POST)
+        if form.is_valid():
+            entry.title = form.cleaned_data['title']
+            entry.description = form.cleaned_data['description']
+            entry.content = form.cleaned_data['content']
+            entry.contentType = form.cleaned_data['contentType']
+            entry.visibility = form.cleaned_data['visibility']
+            entry.save()
+            return redirect('distribution:my-entries')
+    else:
+        # Pre-fill form with existing entry data
+        form = EntryForm(initial={
+            'title': entry.title,
+            'description': entry.description,
+            'content': entry.content,
+            'contentType': entry.contentType,
+            'visibility': entry.visibility,
+        })
+
+    return render(request, 'distribution/edit_entry.html', {
+        'form': form,
+        'entry': entry
     })

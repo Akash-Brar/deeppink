@@ -1,0 +1,45 @@
+{% extends 'distribution/base.html' %}
+
+{% block head %}
+<title>Edit Entry - Social Distribution</title>
+{% endblock %}
+
+{% block content %}
+
+<a href="{% url 'distribution:my-entries' %}" class="btn" style="margin-bottom: var(--space-4); display: inline-block;">← Back to My Entries</a>
+
+<h2>Edit Entry</h2>
+
+<form method="POST" class="form-container">
+  {% csrf_token %}
+
+  <div class="form-group">
+    <label>Title</label>
+    {{ form.title }}
+  </div>
+
+  <div class="form-group">
+    <label>Description</label>
+    {{ form.description }}
+  </div>
+
+  <div class="form-group">
+    <label>Content</label>
+    {{ form.content }}
+  </div>
+
+  <div class="form-group">
+    <label>Content Type</label>
+    {{ form.contentType }}
+  </div>
+
+  <div class="form-group">
+    <label>Visibility</label>
+    {{ form.visibility }}
+  </div>
+
+  <button type="submit">Save Changes</button>
+
+</form>
+
+{% endblock %}
