@@ -1,4 +1,3 @@
-import base64
 import io
 import tempfile
 from django.test import override_settings, TestCase
@@ -10,6 +9,9 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import Author, Entry, Comment, HostedImage
+
+# Run all tests: python manage.py test distribution
+# Run specific test class: python manage.py test distribution.tests.{ClassNameHere}
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
 
@@ -461,3 +463,97 @@ class HostedImageAPITests(APITestCase):
         img = SimpleUploadedFile("test.png", b"notreallypng", content_type="image/png")
         res = self.client.post("/api/images/", {"image": img}, format="multipart")
         self.assertEqual(res.status_code, 403)
+
+# Helper function to create a simple image file for testing uploads
+def make_test_image_file(name="test.png", size=(10, 10), fmt="PNG"):
+    buf = io.BytesIO()
+    img = Image.new("RGB", size)
+    img.save(buf, format=fmt)
+    buf.seek(0)
+    return buf
+
+class AuthorProfileEditAPITests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="u2", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Author One",
+            github="https://github.com/author1",
+            description="Old description",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Author Two",
+            github="https://github.com/author2",
+            description="Other description",
+        )
+
+    # ------------------------------------------------------------
+    # Test that the OWNER can update their profile fields:
+    # - displayName
+    # - description
+    # - github
+    # using multipart/form-data PUT to /api/authors/<serial>/
+    # ------------------------------------------------------------
+    def test_author_put_owner_can_update_text_fields(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u1", password="pass12345")
+
+        payload = {
+            "displayName": "New Name",
+            "description": "New description here",
+            "github": "https://github.com/newuser",
+        }
+
+        res = self.client.put(url, data=payload, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.author1.refresh_from_db()
+        self.assertEqual(self.author1.displayName, "New Name")
+        self.assertEqual(self.author1.description, "New description here")
+        self.assertEqual(self.author1.github, "https://github.com/newuser")
+
+    # ------------------------------------------------------------
+    # Test that the OWNER can upload a profile image via multipart PUT.
+    # This verifies:
+    # - multipart parsing works
+    # - ImageField validation passes
+    # - profileImage is saved on the Author model
+    # ------------------------------------------------------------
+    def test_author_put_owner_can_upload_profile_image(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u1", password="pass12345")
+
+        img_buf = make_test_image_file()
+        upload = SimpleUploadedFile("test.png", img_buf.read(), content_type="image/png")
+
+        res = self.client.put(url, data={"profileImage": upload}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.author1.refresh_from_db()
+        self.assertTrue(bool(self.author1.profileImage), "Expected profileImage to be set after upload")
+
+    # ------------------------------------------------------------
+    # Test that an UNAUTHENTICATED request cannot edit an author.
+    # Should return 401 from the permission check in author_detail_api.
+    # ------------------------------------------------------------
+    def test_author_put_unauthenticated_denied(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+
+        res = self.client.put(url, data={"displayName": "Hacker"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED, res.data)
+
+    # ------------------------------------------------------------
+    # Test that an AUTHENTICATED non-owner cannot edit someone else's author.
+    # Should return 403 from the "request.user != author.user" check.
+    # ------------------------------------------------------------
+    def test_author_put_non_owner_denied(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u2", password="pass12345")
+
+        res = self.client.put(url, data={"displayName": "Not allowed"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.data)
