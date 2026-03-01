@@ -20,7 +20,7 @@ class APISmokeTests(APITestCase):
         self.user1 = User.objects.create_user(username="u1", password="pass12345")
         self.user2 = User.objects.create_user(username="u2", password="pass12345")
 
-        # Authors (your model auto-builds id from host + serial)
+        # Authors
         self.author1 = Author.objects.create(
             user=self.user1,
             host="http://testserver/",
@@ -108,7 +108,7 @@ class APISmokeTests(APITestCase):
         res = self.client.put(
             url,
             data={
-                "displayName": self.author1.displayName,  # safe to include even with partial=True
+                "displayName": self.author1.displayName,
                 "profileImage": fake_png,
             },
             format="multipart",

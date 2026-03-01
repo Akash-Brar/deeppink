@@ -1,6 +1,7 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
+from django.http import Http404
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import Author, Entry, Comment, Like, FollowRequest, Notification
@@ -56,6 +57,29 @@ def pending_approval_view(request):
 @login_required(login_url='/login/')
 def home_page(request):
     return render(request, 'distribution/home_page.html')
+
+def entry_detail_page(request, author_serial, entry_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    # Visibility rules (match what your API is doing)
+    if entry.visibility == Entry.Visibility.DELETED:
+        raise Http404("Entry not found")
+
+    if entry.visibility == Entry.Visibility.FRIENDS:
+        if not request.user.is_authenticated:
+            # you can redirect to login if you prefer
+            raise Http404("Entry not found")
+
+        # TODO: replace with real “friends” check if you implement it later
+
+    # PUBLIC and UNLISTED: anyone can view
+    share_url = entry.id  # FQID to copy/share
+
+    return render(request, "distribution/entry_detail.html", {
+        "entry": entry,
+        "share_url": entry.id,
+    })
 
 @api_view(['GET', 'POST'])
 def author_list_api(request):
@@ -409,13 +433,29 @@ def create_entry(request,author_serial):
 
     return Response(EntrySerializer(entry).data,status = 201)
 
-@api_view(["PUT", "DELETE"])
+@api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
 
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
+
+    # ---- GET: anyone who is allowed can view ----
+    if request.method == "GET":
+        if entry.visibility == Entry.Visibility.DELETED:
+            return Response({"detail": "Entry not found"}, status=404)
+
+        if entry.visibility in [Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED]:
+            return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
+
+        if entry.visibility == Entry.Visibility.FRIENDS:
+            if not request.user.is_authenticated:
+                return Response({"detail": "Authentication required"}, status=401)
+            # TODO: if you have real friend logic, check it here
+            return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
+
+        return Response({"detail": "Entry not found"}, status=404)
 
     if entry.author != author:
         return Response({"detail": "Entry not found"}, status=404)
