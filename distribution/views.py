@@ -446,7 +446,9 @@ def follower_api(request, author_serial, foreign_author_fqid):
     
 @api_view(["POST"])
 def create_entry(request,author_serial):
-
+    """
+    POST: Creates a new entry for the specified author
+    """
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
     author = get_object_or_404(Author,serial=author_serial)
@@ -485,7 +487,11 @@ def create_entry(request,author_serial):
 
 @api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
-
+    """
+    GET: Retrieve an Entry
+    PUT: Update an existing Entry
+    DELETE: Soft delete an Entry
+    """
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
@@ -551,6 +557,9 @@ def entry_detail_crud(request, author_serial, entry_serial):
 
 @api_view(["GET"])
 def my_entries_api(request, author_serial):
+    """
+    Get: Retrieve all available non-deleted Entries belonging to the author
+    """
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
 
