@@ -134,7 +134,7 @@ button,
     box-shadow: var(--shadow-sm);
 
     /* Smooth transitions for all states */
-    transition: all var(--transition-fast);
+    transition: all var(--transition-normal);
 }
 
 button:hover,

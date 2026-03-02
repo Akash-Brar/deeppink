@@ -4,12 +4,13 @@
 from django.http import Http404,HttpResponseForbidden
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
+from .models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
 from django.contrib.auth.decorators import login_required, user_passes_test
-from rest_framework.decorators import api_view, parser_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from drf_spectacular.utils import extend_schema #this is so swagger can understand the serializers
+from rest_framework.permissions import IsAuthenticated
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
@@ -21,6 +22,9 @@ from django.http import Http404
 from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
+
+from .utils import serialize, serializer, send, friends
+from urllib.parse import unquote
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -117,14 +121,18 @@ def entry_detail_page(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
+    # Apply visibility rules
     if entry.visibility == Entry.Visibility.DELETED:
         raise Http404("Entry not found")
 
     if entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author'):
             raise Http404("Entry not found")
 
-        
+        # Check if requesting user is a friend
+        request_author = request.user.author
+        if request_author != author and not friends(author, request_author):
+            raise Http404("Entry not found")
 
     # PUBLIC and UNLISTED: anyone can view
     share_url = entry.id  
@@ -140,15 +148,26 @@ def entry_detail_page(request, author_serial, entry_serial):
 def author_list_api(request):
     """List all authors or create a new author"""
     if request.method == 'GET':
-        authors = Author.objects.all()
-        serializer = AuthorSerializer(authors, many=True)
-        return Response(serializer.data)
+
+        try:
+            page_number = int(request.query_params.get('page', 1))
+            page_size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+
+        # 0-indexed start and end from 1-indexed param
+        start = (page_number - 1) * page_size
+        end = start + page_size  # Exclusive
+
+        authors = Author.objects.all()[start:end]
+
+        return Response(serialize(authors, many=True))
     
     elif request.method == 'POST':
         serializer = AuthorSerializer(data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save(host=f"{request.scheme}://{request.get_host()}/")
-            return Response(serializer.data, status=201)  # Using integer status
+            return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
 
 
@@ -196,9 +215,11 @@ def entry_list_api(request):
     """List all entries or create a new entry"""
     if request.method == 'GET':
         # basic pagination via query params: ?page=1&size=10
-        page = int(request.query_params.get("page", 1))
-        size = int(request.query_params.get("size", 10))
-        if page < 1: page = 1
+        try:
+            page = int(request.query_params.get('page', 1))
+            size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
         if size < 1: size = 10
 
         qs = Entry.objects.exclude(visibility='DELETED').order_by('-published')
@@ -229,6 +250,7 @@ def entry_list_api(request):
             "src": src,
         })
 
+    # Handle POST create entry
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
 
@@ -289,90 +311,233 @@ def entry_detail_api(request, serial):
 @extend_schema(methods=['GET'], responses=NotificationSerializer(many=True), description="Get all notifications in the author's inbox.")
 @extend_schema(methods=['PUT'], responses={201: NotificationSerializer}, description="Send a Follow, Like, Post, or Comment to the inbox.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Clear the inbox.")
-@api_view(['PUT', 'GET'])
+
+@api_view(['PUT', 'GET', 'POST'])
+@permission_classes([IsAuthenticated])
 def inbox_api(request, recipient_serial):
-    """List all notifications of a recipient with GET or create a new Like/Follow/Comment/Entry notification and corresponding object."""
-    author = get_object_or_404(Author, serial=recipient_serial)
+    """
+    List all notifications of a recipient with GET or create a new Like/Follow/Comment/Entry notification and corresponding object.
+    Also create a new Like/Follow/Comment/Entry alongside it's corresponding notification using POST.
+    """
+    
+    class MissingFieldError(Exception):
+        pass
+
+    def pop_and_validate(data_dict, key):
+        # Get to not destroy the object
+        val = data_dict.get(key, None)
+        if not val:
+            raise MissingFieldError(f"Field *{key}* is required.")
+        return val
+
+    recipient = get_object_or_404(Author, serial=recipient_serial)
+
     if request.method == 'GET':
-        if not request.user.is_authenticated:
-            return Response({"error": "Authentication required"}, status=401)
-        elif request.user != author.user:
+        if request.user != recipient.user:
             return Response({"error": "Permission denied"}, status=403)
 
-        notifications = Notification.objects.filter(recipient=author).order_by('-timestamp')
+        notifications = Notification.objects.filter(recipient=recipient).order_by('-timestamp')
         serializer = NotificationSerializer(notifications, many=True)
 
         return Response(serializer.data)
 
-    elif request.method == 'PUT':
-
-        if not request.user.is_authenticated:
-            return Response({"error": "Authentication required"}, status=401)
-
-        recipient = get_object_or_404(Author, serial=recipient_serial)
+    elif request.method == 'POST':
 
         data = request.data.copy()
 
-        content_type = data.pop('type')
+        try:
+            content_type = pop_and_validate(data, 'type')
+        except MissingFieldError as e:
+            return Response({'error': str(e)}, status=400)
 
         content = None
 
-        if content_type == 'follow':
-            actor_data = data.pop('actor')
-            actor, _ = Author.objects.get_or_create(
-                id=actor_data['id'],
-                defaults={
-                    'displayName': actor_data.get('displayName', ''),
-                    'host': actor_data.get('host', ''),
-                    'github': actor_data.get('github'),
-                    'profileImage': actor_data.get('profileImage'),
-                    'web': actor_data.get('web')
-                }
-            )
-            content_serializer = FollowRequestSerializer(data=data)
-            if content_serializer.is_valid():
-                content_serializer.save(actor=actor, object=recipient)
-                content = content_serializer.instance
-        elif content_type == 'like':
-            content_serializer = LikeSerializer(data=data)
-            if content_serializer.is_valid():
-                content_serializer.save()        
-                content = content_serializer.instance
-        elif content_type == 'entry':
-            content_serializer = EntrySerializer(data=data)
-            if content_serializer.is_valid():
-                content_serializer.save()        
-                content = content_serializer.instance
-        elif content_type == 'comment':
-            content_serializer = CommentSerializer(data=data)
-            if content_serializer.is_valid():
-                content_serializer.save()        
-                content = content_serializer.instance
+        # If there is not author or actor in the payload,
+        # it has to be our frontend
 
-        if not content:
-            return Response({'errors':f'{content_type} is not a valid content type.'}, status=400)
+        if 'author' not in data and 'actor' not in data:
 
-        notification_serializer = NotificationSerializer({
-            'content_id':content.id,
-            'content_type':content_type,
-            'recipient_serial':recipient_serial
-        })
+            author = request.user.author
 
-        if notification_serializer.is_valid():
-            notification_serializer.save()
-            return Response(notification_serializer.data, status=201)
+            if content_type == 'follow':
+                content = FollowRequest.objects.create(
+                    actor=author,
+                    object=recipient,
+                    summary=f"{author.displayName} wants to follow {recipient.displayName}.",
+                    status='pending'
+                )
+
+            elif content_type == 'like':
+                try:
+                    object_url = pop_and_validate(data, 'object_url')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+
+                content = Like.objects.create(
+                    author = author,
+                    object_url=object_url
+                )
+
+            elif content_type == 'comment':
+                try:
+                    entry = Entry.objects.filter(id=pop_and_validate(data, 'object_url'))
+                    comment = pop_and_validate(data, 'summary')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+                
+                if not entry.exists():
+                    return Response({'Entry not found'}, status=400)
+
+                entry = entry.first()
+
+                content = Comment.objects.create(
+                    author=author,
+                    entry=entry,
+                    comment=comment
+                )
+
+            else:
+                return Response({'error': f"'{content_type}' is not a valid content type."}, status=400)
+
         else:
-            return Response({'errors':'Failed to create notification.'}, status=500)
+
+            if content_type == 'follow':
+                try:
+                    actor_data = pop_and_validate(data, 'actor')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+
+                actor, _ = Author.objects.update_or_create(
+                    id=actor_data['id'],
+                    defaults={
+                        'displayName': actor_data.get('displayName', ''),
+                        'host': actor_data.get('host', ''),
+                        'github': actor_data.get('github'),
+                        'profileImage': actor_data.get('profileImage'),
+                        'web': actor_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                    }
+                )
+                content_serializer = FollowRequestSerializer(data=data)
+                if content_serializer.is_valid():
+                    content = content_serializer.save(actor=actor, object=recipient)
+                else:
+                    return Response(content_serializer.errors, status=400)
+            elif content_type == 'like':
+                # Author, object, id, and published are all read only so we gotta save em seperately
+                try:
+                    author_data = pop_and_validate(data, 'author')
+                    like_id = pop_and_validate(data, 'id')
+                    published = pop_and_validate(data, 'published')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+
+                author, _ = Author.objects.update_or_create(
+                    id=author_data['id'],
+                    defaults={
+                        'displayName': author_data.get('displayName', ''),
+                        'host': author_data.get('host', ''),
+                        'github': author_data.get('github'),
+                        'profileImage': author_data.get('profileImage'),
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                    }
+                )
+
+                content_serializer = LikeSerializer(data=data)
+                if content_serializer.is_valid():
+                    content = content_serializer.save(author=author, id=like_id, published=published) 
+                else:
+                    return Response(content_serializer.errors, status=400)
+            elif content_type == 'entry':
+                # All these things are read_only too so gotta do this shiza
+                try:
+                    author_data = pop_and_validate(data, 'author')
+                    entry_id = pop_and_validate(data, 'id')
+                    published = pop_and_validate(data, 'published')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+
+                author, _ = Author.objects.update_or_create(
+                    id=author_data['id'],
+                    defaults={
+                        'displayName': author_data.get('displayName', ''),
+                        'host': author_data.get('host', ''),
+                        'github': author_data.get('github'),
+                        'profileImage': author_data.get('profileImage'),
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                    }
+                )
+                
+                content_serializer = EntrySerializer(data=data)
+                if content_serializer.is_valid():
+                    content = content_serializer.save(author=author, id=entry_id, published=published)
+                else:
+                    return Response(content_serializer.errors, status=400)
+                    
+            elif content_type == 'comment':
+                # Same here
+                try:
+                    author_data = pop_and_validate(data, 'author')
+                    comment_id = pop_and_validate(data, 'id')
+                    published = pop_and_validate(data, 'published')
+                except MissingFieldError as e:
+                    return Response({'error': str(e)}, status=400)
+
+                author, _ = Author.objects.update_or_create(
+                    id=author_data['id'],
+                    defaults={
+                        'displayName': author_data.get('displayName', ''),
+                        'host': author_data.get('host', ''),
+                        'github': author_data.get('github'),
+                        'profileImage': author_data.get('profileImage'),
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                    }
+                )
+
+                content_serializer = CommentSerializer(data=data)
+                if content_serializer.is_valid():
+                    content = content_serializer.save(author=author, id=comment_id, published=published)
+                else:
+                    return Response(content_serializer.errors, status=400)
+
+            else:
+                return Response({'error': f"'{content_type}' is not a valid content type."}, status=400)
+
+        # Send the post to remote if they are a remote user
+        if recipient.remote:
+            target_url = f"{recipient.id.rstrip('/')}/inbox"
+            succ_sent = send(recipient.host, target_url, serialize(content))
+            if not succ_sent: print("Message not successfully sent.")
+            return Response(serialize(content), status=201)
+
+        # Otherwise they are local and need a notification
+        else:
+            notification = Notification.objects.create(
+                recipient=recipient,
+                content=content
+            )
+            return Response(serialize(notification), status=201)
 
     # Not an option right now, but in the case of clearing our inbox later
     # Could also be changed to just mark them as read and not return them in the GET
     elif request.method == 'DELETE':
         if not request.user.is_authenticated:
             return Response({"error": "Authentication required"}, status=401)
-        elif request.user != author.user:
+        elif request.user != recipient.user:
             return Response({"error": "Permission denied"}, status=403)
 
-        Notification.objects.filter(recipient=author).delete()
+        Notification.objects.filter(recipient=recipient).delete()
         return Response(status=204) 
 
 
@@ -432,22 +597,22 @@ def follower_list_api(request, author_serial):
     }, status=200)
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if a specific foreign author is a follower.")
-@extend_schema(methods=['PUT'], responses={200: None}, description="Add a foreign author as a follower.")
+@extend_schema(methods=['PUT'], responses={200: None}, description="Accept a foreign author as a follower.")
 @extend_schema(methods=['DELETE'], responses={200: None}, description="Remove a foreign author as a follower.")
 @api_view(["GET", "PUT", "DELETE"])
-def follower_api(request, author_serial, foreign_author_fqid):
+def follow_response_api(request, author_serial, foreign_author_fqid):
     """
     GET: Check if the foreign author is a follower of the author
-    PUT: Add a foreign author as a follower
-    DELETE: Remove foreign author as a follower
+    PUT: Accept a foreign author as a follower
+    DELETE: Deny foreign author as a follower
     """
 
     author = get_object_or_404(Author, serial=author_serial)
 
-    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+    foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method=='GET':
-        if author.followers.filter(id=foreign_author_fqid).exists():
+        if foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
             return Response(data=foreign_serializer.data, status=200)
         else:
@@ -459,58 +624,183 @@ def follower_api(request, author_serial, foreign_author_fqid):
         return Response({"error": "Permission denied"}, status=403)
 
     if request.method=='PUT':
+
+        pending_requests = FollowRequest.objects.filter(actor=foreign_author, object=author)
+
+        if not pending_requests.exists():
+            return Response({"error": "No pending follow request found"}, status=404)
+
         author.followers.add(foreign_author)
+
+        pending_requests.delete()
+
         return Response(status=200)
     
     if request.method=='DELETE':
-        foreign_follower = author.followers.filter(id=foreign_author_fqid)
-        if foreign_follower.exists():
+        if foreign_author in author.followers.all():
             author.followers.remove(foreign_author)
             return Response(status=200)
         else:
             return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
 
-@extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for a specific author.")
-@api_view(["POST"])
+@extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="Get a list of all the users this author follows.")
+@api_view(['GET'])
+def following_list_api(request, author_serial):
+    """
+    GET: Get a list of all the users this user follows
+    """
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+
+    author = get_object_or_404(Author, serial=author_serial)
+    if request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+
+    following_authors = author.following.all()
+    serializer = AuthorSerializer(following_authors, many=True)
+    return Response({
+        'type':'following',
+        'items': serializer.data
+    }, status=200)
+
+@extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if author_serial is following foreign_author.")
+@extend_schema(methods=['PUT'], responses={200: None, 201: None}, description="Generates a follow request to foreign_author.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Unfollows foreign_author.")
+@api_view(["GET", "PUT", "DELETE"])
+def following_api(request, author_serial, foreign_author_fqid):
+    """
+    GET: Check if author_serial is following foreign_author
+    PUT: Generates a follow request to foreign_author
+    DELETE: Unfollows foreign_author
+    """
+    author = get_object_or_404(Author, serial=author_serial)
+    foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
+    
+    if request.method == 'GET':
+        if foreign_author in author.following.all():
+            return Response(AuthorSerializer(foreign_author).data, status=200)
+        else:
+            return Response({'error': 'Not following'}, status=404)
+            
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    elif request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+        
+    if request.method == 'PUT':
+        if foreign_author in author.following.all():
+             return Response({"message": "Already following"}, status=200)
+             
+        follow_request, created = FollowRequest.objects.get_or_create(
+            actor=author,
+            object=foreign_author,
+            defaults={'summary': f"{author.displayName} wants to follow {foreign_author.displayName}"}
+        )
+        
+        # Send to remote node if foreign author is remote
+        if foreign_author.remote:
+            from .utils import send, serialize
+            target_url = f"{foreign_author.id.rstrip('/')}/inbox"
+            send(foreign_author.host, target_url, serialize(follow_request))
+        else:
+            Notification.objects.create(recipient=foreign_author, content=follow_request)
+            
+        return Response(status=201 if created else 200)
+        
+    if request.method == 'DELETE':
+        if foreign_author in author.following.all():
+            author.following.remove(foreign_author)
+            return Response(status=204)
+        else:
+            return Response({'error': 'Not following'}, status=404)
+
+@extend_schema(methods=['GET'], responses=FollowRequestSerializer(many=True), description="Get a list of follow requests for this author.")
+@api_view(["GET"])
+def follow_request_list_api(request, author_serial):
+    """
+    GET: Used by AUTHOR_SERIAL to check who wants to follow them through the API
+    """
+    author = get_object_or_404(Author, serial=author_serial)
+    
+    if not request.user.is_authenticated:
+        return Response({"error": "Authentication required"}, status=401)
+    if request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+        
+    requests = FollowRequest.objects.filter(object=author)
+    serializer = FollowRequestSerializer(requests, many=True)
+    return Response({
+        "type": "follow_requests",
+        "items": serializer.data
+    }, status=200)
+
+@extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get the recent entries paginated for the provided author.")
+@extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for the author.")
+@api_view(["POST", "GET"])
 def create_entry(request,author_serial):
     """
-    POST: Creates a new entry for the specified author
-    """
+    POST: Create a new entry for the author
+    GET: Get the recent entries paginated for the provided author. Only those visible to the requester based on their relation to the author.
+    """  
+
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
     author = get_object_or_404(Author,serial=author_serial)
 
-    current = get_object_or_404(Author, user=request.user)
-    if current != author:
-        return Response({"detail": "Not Allowed"}, status=403)
-    
-    title = request.data.get("title")
-    content = request.data.get("content")
-    if not title or not content:
-        return Response({"detail": "title and content are required"}, status=400)
-    content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
+    if request.method == 'GET':
+        try:
+            page_number = int(request.query_params.get('page', 1))
+            page_size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
 
-    if content_type not in ALLOWED_CONTENT_TYPES:
-        return Response({"detail": "Invalid contentType"}, status=400)
-    
-    visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
-    if visibility not in [
-        Entry.Visibility.PUBLIC,
-        Entry.Visibility.UNLISTED,
-        Entry.Visibility.FRIENDS,
-    ]:
-        return Response({"detail": "Invalid visibility"}, status=400)
-    
-    entry = Entry.objects.create(
-        author=author,
-        title=title,
-        description=request.data.get("description", ""),
-        content=content,
-        contentType=content_type,
-        visibility=visibility,
-    )
+        start = (page_number - 1) * page_size
+        end = start + page_size
 
-    return Response(EntrySerializer(entry).data,status = 201)
+        allowed_vis = [Entry.Visibility.PUBLIC]
+
+        if friends(author, request.user.author):
+            allowed_vis.append(Entry.Visibility.FRIENDS)
+
+        entries = Entry.objects.filter(author=author, visibility__in=allowed_vis).order_by('-published')[start:end]
+
+        if not entries:
+            return Response({'errors': f'No entries on page {page_number}'}, status=404)
+
+        return Response(serialize(entries, many=True), status=200)
+
+    if request.method == 'POST':
+        current = get_object_or_404(Author, user=request.user)
+        if current != author:
+            return Response({"detail": "Not Allowed"}, status=403)
+        
+        title = request.data.get("title")
+        content = request.data.get("content")
+        if not title or not content:
+            return Response({"detail": "title and content are required"}, status=400)
+        content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
+
+        if content_type not in ALLOWED_CONTENT_TYPES:
+            return Response({"detail": "Invalid contentType"}, status=400)
+        
+        visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
+        if visibility not in [
+            Entry.Visibility.PUBLIC,
+            Entry.Visibility.UNLISTED,
+            Entry.Visibility.FRIENDS,
+        ]:
+            return Response({"detail": "Invalid visibility"}, status=400)
+        
+        entry = Entry.objects.create(
+            author=author,
+            title=title,
+            description=request.data.get("description", ""),
+            content=content,
+            contentType=content_type,
+            visibility=visibility,
+        )
+
+        return Response(EntrySerializer(entry).data,status = 201)
 
 
 @extend_schema(methods=['GET'], responses=EntrySerializer, description="Retrieve an entry for a specific author.")
@@ -534,9 +824,13 @@ def entry_detail_crud(request, author_serial, entry_serial):
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         if entry.visibility == Entry.Visibility.FRIENDS:
-            if not request.user.is_authenticated:
+            if not request.user.is_authenticated or not hasattr(request.user, 'author'):
                 return Response({"detail": "Authentication required"}, status=401)
-
+            
+            request_author = request.user.author
+            if request_author != author and not friends(author, request_author):
+                return Response({"detail": "Entry not found"}, status=404)
+                
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         return Response({"detail": "Entry not found"}, status=404)
@@ -670,15 +964,25 @@ def entry_comments_api(request, author_serial, entry_serial):
 
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
+    # Determine if likes should be included based on visibility
     include_like_src = entry.visibility in ["PUBLIC", "UNLISTED"]
 
     if entry.visibility == "FRIENDS":
-        include_like_src = request.user.is_authenticated
+        include_like_src = False
+        if request.user.is_authenticated and hasattr(request.user, 'author'):
+            request_author = request.user.author
+            include_like_src = (request_author == author) or friends(author, request_author)
 
     if request.method == "GET":
-        # pagination: ?page=1&size=5
-        page = int(request.query_params.get("page", 1))
-        size = int(request.query_params.get("size", 5))
+        page = 0
+        size = 0
+        try:
+            page = int(request.query_params.get('page', 0))
+            if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+            size = int(request.query_params.get('size', 0))
+            if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"})
         if page < 1:
             page = 1
         if size < 1:
@@ -707,32 +1011,6 @@ def entry_comments_api(request, author_serial, entry_serial):
             "src": src,
         })
 
-    if not request.user.is_authenticated:
-        return Response({"error": "Authentication required"}, status=401)
-
-    commenter = get_object_or_404(Author, user=request.user)
-
-    comment_text = request.data.get("comment", "")
-    content_type = request.data.get("contentType", "text/markdown")
-
-    if not comment_text:
-        return Response({"error": "comment is required"}, status=400)
-
-    c = Comment.objects.create(
-        author=commenter,
-        entry=entry,
-        comment=comment_text,
-        contentType=content_type,
-        web=entry.web,
-    )
-
-    out = CommentSerializer(
-        c,
-        context={"request": request, "include_like_src": include_like_src},
-    ).data
-
-    return Response(out, status=201)
-
 
 @extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes for a specific entry.")
 @api_view(["GET"])
@@ -753,8 +1031,15 @@ def entry_likes_api(request, author_serial, entry_serial):
             "src": [],
         })
 
-    page = int(request.query_params.get("page", 1))
-    size = int(request.query_params.get("size", 50))
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
     if size < 1: size = 50
 
@@ -777,6 +1062,183 @@ def entry_likes_api(request, author_serial, entry_serial):
         "src": src,
     })
 
+@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes for a specific comment.")
+@api_view(["GET"])
+def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+    comment = get_object_or_404(Comment, entry=entry, id=unquote(comment_fqid))
+
+    if entry.visibility not in ["PUBLIC", "UNLISTED"]:
+        return Response({
+            "type": "likes",
+            "web": comment.web or entry.web,
+            "id": f"{comment.id}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": 0,
+            "src": [],
+        })
+
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
+    if page < 1: page = 1
+    if size < 1: size = 50
+
+    qs = Like.objects.filter(object_url=comment.id).order_by("-published")
+    count = qs.count()
+
+    start = (page - 1) * size
+    end = start + size
+    page_qs = qs[start:end]
+
+    src = LikeSerializer(page_qs, many=True, context={"request": request}).data
+
+    return Response({
+        "type": "likes",
+        "web": comment.web or entry.web,
+        "id": f"{comment.id}/likes",
+        "page_number": page,
+        "size": size,
+        "count": count,
+        "src": src,
+    })
+
+@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes made by this author.")
+@api_view(["GET"])
+def liked_list_api(request, author_serial):
+    """
+    GET: a list of likes by AUTHOR_SERIAL
+    """
+    author = get_object_or_404(Author, serial=author_serial)
+    qs = Like.objects.filter(author=author).order_by("-published")
+    
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
+    if page < 1: page = 1
+    if size < 1: size = 50
+    
+    count = qs.count()
+    start = (page - 1) * size
+    end = start + size
+    page_qs = qs[start:end]
+
+    src = LikeSerializer(page_qs, many=True, context={"request": request}).data
+
+    return Response({
+        "type": "likes",
+        "page_number": page,
+        "size": size,
+        "count": count,
+        "src": src,
+    })
+
+@extend_schema(methods=['GET'], responses=LikeSerializer, description="Get a specific like made by this author.")
+@api_view(["GET"])
+def liked_detail_api(request, author_serial, like_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    like = get_object_or_404(Like, author=author, serial=like_serial)
+    
+    return Response(LikeSerializer(like).data)
+
+@extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get a list of comments made by this author.")
+@extend_schema(methods=['POST'], request=CommentSerializer, responses={201: CommentSerializer}, description="Create a new comment locally.")
+@api_view(["GET", "POST"])
+def commented_list_api(request, author_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    
+    if request.method == "GET":
+        qs = Comment.objects.filter(author=author).order_by("-published")
+        
+        page = 0
+        size = 0
+        try:
+            page = int(request.query_params.get('page', 0))
+            if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+            size = int(request.query_params.get('size', 0))
+            if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"})
+        if page < 1: page = 1
+        if size < 1: size = 50
+        
+        start = (page - 1) * size
+        end = start + size
+        page_qs = qs[start:end]
+        
+        src = CommentSerializer(page_qs, many=True, context={"request": request}).data
+        return Response(src, status=200)    # Commented api should just list them paginated not all that extra info, that's for entry based comment API
+
+    elif request.method == "POST":
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+            
+        commenter = get_object_or_404(Author, user=request.user)
+        if commenter != author:
+            return Response({"error": "Forbidden"}, status=403)
+            
+        comment_text = request.data.get("comment", "")
+        content_type = request.data.get("contentType", "text/markdown")
+        
+        # Accommodate object or object_url depending on payloads (I originally did object_url and object but realized it has to be entry but keeping the other just in case)
+        entry_id = request.data.get("entry") or request.data.get("object") or request.data.get("object_url")
+        
+        if not comment_text:
+            return Response({"error": "comment is required"}, status=400)
+            
+        if not entry_id:
+            return Response({"error": "object/object_url is required"}, status=400)
+            
+        entry = Entry.objects.filter(id=entry_id).first()
+        if not entry:
+            return Response({"error": "Target entry not found"}, status=404)
+            
+        comment = Comment.objects.create(
+            author=commenter,
+            entry=entry,
+            comment=comment_text,
+            contentType=content_type,
+            web=entry.web,
+        )
+
+        # If the other is from a remote node we send it off to their inbox, otherwise just make a notification here
+        if entry.author.remote:
+            from .utils import send, serialize
+            target_url = f"{entry.author.id.rstrip('/')}/inbox"
+            send(entry.author.host, target_url, serialize(comment))
+        else:
+            Notification.objects.create(
+                recipient=entry.author,
+                content=comment
+            )
+
+        out = CommentSerializer(
+            comment,
+            context={"request": request},
+        ).data
+
+        return Response(out, status=201)
+
+@extend_schema(methods=['GET'], responses=CommentSerializer, description="Get a specific comment made by this author.")
+@api_view(["GET"])
+def commented_detail_api(request, author_serial, comment_serial):
+    author = get_object_or_404(Author, serial=author_serial)
+    comment = get_object_or_404(Comment, author=author, serial=comment_serial)
+    return Response(CommentSerializer(comment, context={"request": request}).data)
 
 @login_required(login_url='/login/')
 def stream_view(request):
@@ -966,7 +1428,7 @@ def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
 @login_required(login_url="/login/")
-def edit_entry_view(request, entry_serial):
+def edit_entry_view(request, author_serial, entry_serial):
     current_author = get_object_or_404(Author, user=request.user)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
@@ -1030,7 +1492,7 @@ def edit_entry_view(request, entry_serial):
 
 
 @login_required(login_url="/login/")
-def delete_entry_view(request, entry_serial):
+def delete_entry_view(request, author_serial, entry_serial):
     current_author = get_object_or_404(Author, user=request.user)
     entry = get_object_or_404(Entry, serial=entry_serial)
 

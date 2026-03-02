@@ -159,6 +159,9 @@ cython_debug/
 # Quick local reference for project spec
 project_spec.txt
 
+# Test artifacts
+/media/entry_images/test_*
+
 # PyCharm
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
 #  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
