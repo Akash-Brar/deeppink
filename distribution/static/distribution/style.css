@@ -322,6 +322,46 @@ ul {
     color: var(--text-muted);
 }
 
+.entry-actions-detail {
+    margin-top: 0;
+}
+
+.visibility-badge {
+    border: 1px solid var(--secondary-color);
+    padding: 0 var(--space-2);
+    border-radius: var(--border-radius-sm);
+    display: inline-block;
+}
+
+.entry-description-detail {
+    color: var(--text-muted);
+    font-style: italic;
+    margin-bottom: var(--space-4);
+    display: block;
+}
+
+.hr-light {
+    border: none;
+    border-bottom: var(--border-light);
+    margin: var(--space-4) 0;
+    width: 100%;
+}
+
+.share-link-code {
+    display: block;
+    background: var(--bg-main);
+    padding: var(--space-3);
+    border-radius: var(--border-radius-sm);
+    border: var(--border-light);
+    margin-top: var(--space-2);
+    word-break: break-all;
+    color: var(--text-main);
+}
+
+.btn-margin-top {
+    margin-top: var(--space-2);
+}
+
 /* ==== Delete Confirmation Modal ==== */
 .modal-overlay {
     display: none;

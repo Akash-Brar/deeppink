@@ -5,26 +5,32 @@
 {% endblock %}
 
 {% block content %}
-  <h2>Entry</h2>
-
-  <p>
-    <strong>{{ entry.title }}</strong><br />
-    By {{ entry.author.displayName }}<br />
-    Published: {{ entry.published }}<br />
-    Visibility: {{ entry.visibility }}
-  </p>
+<div class="page-header">
+  <h2>Entry Details</h2>
   {% if user.is_authenticated and entry.author.user == user and entry.visibility != "DELETED" %}
-  <p>
-    <a href="{% url 'distribution:entry-edit' entry.serial %}">Edit</a>
-    |
-    <a href="{% url 'distribution:entry-delete' entry.serial %}">Delete</a>
-  </p>
+  <div class="entry-actions entry-actions-detail">
+    <a href="{% url 'distribution:entry-edit' entry.serial %}" class="btn" style="text-decoration: none;">Edit</a>
+    <a href="{% url 'distribution:entry-delete' entry.serial %}" class="btn btn-danger" style="text-decoration: none;">Delete</a>
+  </div>
   {% endif %}
+</div>
+
+<section class="entry-card">
+  <h3 class="entry-title">{{ entry.title }}</h3>
+
+  <div class="entry-meta">
+    <span>By <strong>{{ entry.author.displayName }}</strong></span>
+    <div class="entry-meta-right">
+      <span>{{ entry.published|date:"M d, Y H:i" }}</span>
+      <span class="visibility-badge">{{ entry.visibility }}</span>
+    </div>
+  </div>
+
   {% if entry.description %}
-    <p><em>{{ entry.description }}</em></p>
+    <p class="entry-description-detail">{{ entry.description }}</p>
   {% endif %}
 
-  <hr />
+  <hr class="hr-light" />
 
   {% if entry.contentType == "image" %}
   <div>
@@ -35,69 +41,70 @@
     />
   </div>
   {% else %}
-  <div style="white-space: pre-wrap;">
-  {% if entry.contentType == "image/png;base64" %}
-    <img
-      src="data:image/png;base64,{{ entry.content }}"
-      alt="{{ entry.title }}"
-      style="max-width: 100%; border-radius: 12px;"
-    />
-  {% elif entry.contentType == "image/jpeg;base64" %}
-    <img
-      src="data:image/jpeg;base64,{{ entry.content }}"
-      alt="{{ entry.title }}"
-      style="max-width: 100%; border-radius: 12px;"
-    />
-  {% else %}
-    {{ entry.content }}
+    <div style="white-space: pre-wrap;">
+      {% if entry.contentType == "image/png;base64" %}
+        <img
+          src="data:image/png;base64,{{ entry.content }}"
+          alt="{{ entry.title }}"
+          style="max-width: 100%; border-radius: 12px;"
+        />
+      {% elif entry.contentType == "image/jpeg;base64" %}
+        <img
+          src="data:image/jpeg;base64,{{ entry.content }}"
+          alt="{{ entry.title }}"
+          style="max-width: 100%; border-radius: 12px;"
+        />
+      {% else %}
+        {{ entry.content }}
+      {% endif %}
+    </div>
+
+    <hr />
+
+    <p>
+      Share link (FQID):<br />
+      <code id="shareLink" class="share-link-code">{{ share_url }}</code>
+    </p>
+
+    <button type="button" id="copyLinkBtn" class="btn btn-margin-top">Copy Link</button>
+    <span id="copyStatus" style="margin-left: 8px;"></span>
+
+    <script>
+      (function () {
+        const btn = document.getElementById("copyLinkBtn");
+        const status = document.getElementById("copyStatus");
+        const linkEl = document.getElementById("shareLink");
+
+        async function copyText(text) {
+
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+          }
+
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+
+        btn.addEventListener("click", async () => {
+          const url = linkEl.textContent.trim();
+          try {
+            await copyText(url);
+            status.textContent = "Copied!";
+            setTimeout(() => (status.textContent = ""), 1200);
+          } catch (e) {
+            status.textContent = "Copy failed — select the link and copy it.";
+          }
+        });
+      })();
+    </script>
   {% endif %}
-</div>
-
-  <hr />
-
-  <p>
-    Share link (FQID):<br />
-    <code id="shareLink">{{ share_url }}</code>
-  </p>
-
-  <button type="button" id="copyLinkBtn">Copy Link</button>
-  <span id="copyStatus" style="margin-left: 8px;"></span>
-
-  <script>
-    (function () {
-      const btn = document.getElementById("copyLinkBtn");
-      const status = document.getElementById("copyStatus");
-      const linkEl = document.getElementById("shareLink");
-
-      async function copyText(text) {
-
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(text);
-          return;
-        }
-
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
-
-      btn.addEventListener("click", async () => {
-        const url = linkEl.textContent.trim();
-        try {
-          await copyText(url);
-          status.textContent = "Copied!";
-          setTimeout(() => (status.textContent = ""), 1200);
-        } catch (e) {
-          status.textContent = "Copy failed — select the link and copy it.";
-        }
-      });
-    })();
-  </script>
-{% endif %}
+<section/>
 {% endblock %}

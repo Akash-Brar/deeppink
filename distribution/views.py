@@ -565,15 +565,12 @@ def inbox_detail_api(request, notification_serial):
 @login_required(login_url='/login/')
 def inbox_view(request):
 
-    author = AuthorSerializer(Author.objects.get(user=request.user))
-    notifications = NotificationSerializer(
-        Notification.objects.filter(id="http://127.0.0.1:8000/api/authors/a28de3cf-74d5-4480-b7a6-a3b3daf5bd13/inbox/d3b7a45c-e6ff-4cd4-bca2-e14dd7f6c46d").order_by('-timestamp'), 
-        many=True
-    ).data
+    author = Author.objects.get(user=request.user)
+    notifications = Notification.objects.filter(recipient=request.user.author).order_by('-timestamp')
 
     return render(request, 'distribution/inbox.html', {
         'notifications': notifications,
-        'author':author.data
+        'author':author
         })    
 
 
@@ -632,11 +629,26 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
 
         author.followers.add(foreign_author)
 
+        pending_ids = list(pending_requests.values_list('id', flat=True))
         pending_requests.delete()
+
+        from django.contrib.contenttypes.models import ContentType
+        ct = ContentType.objects.get_for_model(FollowRequest)
+        Notification.objects.filter(recipient=author, content_type=ct, object_id__in=pending_ids).delete()
 
         return Response(status=200)
     
     if request.method=='DELETE':
+        pending_requests = FollowRequest.objects.filter(actor=foreign_author, object=author)
+        if pending_requests.exists():
+            pending_ids = list(pending_requests.values_list('id', flat=True))
+            pending_requests.delete()
+            
+            from django.contrib.contenttypes.models import ContentType
+            ct = ContentType.objects.get_for_model(FollowRequest)
+            Notification.objects.filter(recipient=author, content_type=ct, object_id__in=pending_ids).delete()
+            return Response(status=200)
+
         if foreign_author in author.followers.all():
             author.followers.remove(foreign_author)
             return Response(status=200)

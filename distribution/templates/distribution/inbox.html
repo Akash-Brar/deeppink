@@ -1,57 +1,55 @@
 {% extends 'distribution/base.html' %} {% block head %}
 <title>Social Distribution - Inbox</title>
 
-{{ author|json_script:"author-json" }}
-
-<script>
-  document.querySelectorAll(".api-btn").forEach((button) => {
+<script defer>
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".api-btn").forEach((button) => {
     button.addEventListener("click", function () {
-      const serial = this.dataset.serial;
-      const notification = JSON.parse(
-        document.getElementById("notification-json-" + serial).textContent,
-      );
+      const foreign_id = encodeURIComponent(this.dataset.id);
+      const author_serial = this.dataset.serial;
       const action = this.dataset.action;
-      const author_serial = notification.content.actor.serial;
-      const foreign_author_fqid = encodeURIComponent(notification.content.object.id);
+      const token = document.body.dataset.csrf_token;
 
+      console.log("Button pressed with action:", action);
       if (action == "accept") {
         fetch(
-          `api/authors/${author_serial}/followers/${foreign_author_fqid}`,
+          `/api/authors/${author_serial}/followers/${foreign_id}`,
           {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
-              'X-CSRFToken': '{{ CSRFToken }}'
+              'X-CSRFToken': `${token}`
             }
           }
         ).then((response) => {
-          if (!response.ok) throw new Error("Failed to POST follow response");
+          if (!response.ok) throw new Error("Failed to POST follow response:", response.body);
           response.json().then(() => {
-            console.log(`Successfully responded to follow request ${notification.content.object.displayName}`)
+            console.log(`Successfully responded to follow request`)
           })
-        }).catch(() => {
+        }).catch((error) => {
           console.error("Error PUTing follow response:", error)
         })
-      } else if (action == "refuse") {
+      } else if (action == "reject") {
         fetch(
-          `api/authors/${author_serial}/followers/${foreign_author_fqid}`,
+          `/api/authors/${author_serial}/followers/${foreign_id}`,
           {
             method: 'DELETE',
             headers: {
               'Content-Type': 'application/json',
-              'X-CSRFToken': '{{ CSRFToken }}'
+              'X-CSRFToken': `${token}`
             }
           }
         ).then((response) => {
-          if (!response.ok) throw new Error("Failed to POST follow response");
+          if (!response.ok) throw new Error("Failed to POST follow response:", response.body);
           response.json().then(() => {
-            console.log(`Successfully responded to follow request ${notification.content.object.displayName}`)
+            console.log(`Successfully responded to follow request`)
           })
-        }).catch(() => {
+        }).catch((error) => {
           console.error("Error PUTing follow response:", error)
         })
       }
     });
+  });
   });
 </script>
 {% endblock %} {% block content %}
@@ -63,13 +61,11 @@
   <!-- We use pass serial to the script so it knows which notification to grab -->
   <li class="notification">
     <!-- I hate this it was so annoying to figure out and ended up being so easy :( -->
-    {% with "notification-json-"|add:notification.serial as script_id %}
-      {{ notification|json_script:script_id }}
-    {% endwith %}
     <p class="timestamp" id="time-{{ notification.serial }}">{{ notification.timestamp }}</p>
     <script>
       (function () {
-        const raw = new Date("{{ notification.timestamp }}");
+        const raw = new Date("{{ notification.timestamp|date:'c' }}");
+        console.log("{{ notification.content_type }}")
         const pretty = new Intl.DateTimeFormat('en-US', {
           month: 'short',
           day: 'numeric',
@@ -85,25 +81,27 @@
     </script>
     <p class="summary">{{ notification.content.summary }}</p>
     <div class="notif-actions">
-      {% if notification.content.type == 'follow' %}
+      {% if notification.content_type.model == 'followrequest' %}
       <!-- Custom buttons to do api actions when pressed -->
       <button
         class="api-btn"
         data-action="accept"
-        data-serial="{{ notification.serial }}"
+        data-id="{{ notification.content.actor.id }}"
+        data-serial="{{ request.user.author.serial }}"
       >
         Accept
       </button>
       <button
         class="api-btn"
         data-action="reject"
-        data-serial="{{ notification.serial }}"
+        data-id="{{ notification.content.actor.id }}"
+        data-serial="{{ request.user.author.serial }}"
       >
         Reject
       </button>
       {% elif notification.content.type == 'like' %}
       <a href="{{ notification.content_id }}">View Liked Post</a>
-      {% elif notification.content.type == 'post' %}
+      {% elif notification.content.type == 'entry' %}
       <a href="{{ notification.content_id }}">Read Post</a>
       {% endif %}
     </div>
