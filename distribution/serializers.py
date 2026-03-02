@@ -1,5 +1,6 @@
 # serializers here
 from rest_framework import serializers
+from django.core.exceptions import ObjectDoesNotExist
 from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
 
 class AuthorSerializer(serializers.ModelSerializer):
