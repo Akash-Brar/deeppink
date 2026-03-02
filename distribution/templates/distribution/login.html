@@ -1,21 +1,40 @@
+{% load static %}
 <!DOCTYPE html>
 <html>
 <head>
     <title>Log In - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'distribution/style.css' %}">
 </head>
 <body>
-    <h2>Log In</h2>
-    
-    {% if form.errors %}
-        <p style="color: red;">Your username and password didn't match. Please try again.</p>
-    {% endif %}
+    <main class="container" style="max-width: 450px; margin-top: 10vh;">
+        
+        <section class="entry-card" style="border-left: none;">
+            <h2 style="margin-top: 0; text-align: center;">Log In</h2>
+            
+            {% if form.errors %}
+                <p style="color: var(--danger); font-weight: var(--font-bold); text-align: center;">
+                    Your username and password didn't match. Please try again.
+                </p>
+            {% endif %}
 
-    <form method="POST">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Log In</button>
-    </form>
-    
-    <p>Don't have an account? <a href="/signup/">Sign up here</a>.</p>
+            <form method="POST">
+                {% csrf_token %}
+                
+                <fieldset style="border: none; padding: 0; margin: 0 0 var(--space-6) 0;">
+                    {{ form.as_p }}
+                </fieldset>
+                
+                <button type="submit" class="btn" style="width: 100%;">Log In</button>
+            </form>
+            
+            <p style="margin-top: var(--space-6); text-align: center; color: var(--text-muted);">
+                Don't have an account? 
+                <a href="{% url 'distribution:signup' %}" style="color: var(--secondary-color); font-weight: var(--font-bold); text-decoration: none;">
+                    Sign up here
+                </a>.
+            </p>
+        </section>
+
+    </main>
 </body>
 </html>

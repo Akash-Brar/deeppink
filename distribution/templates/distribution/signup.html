@@ -1,19 +1,34 @@
+{% load static %}
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Sign Up - Social Distribution</title>
+    <title>Sign Up</title>
+    <link rel="stylesheet" href="{% static 'distribution/style.css' %}">
 </head>
 <body>
-    <h2>Create an Author Account</h2>
-    
-    <form method="POST">
-        {% csrf_token %}
+    <main class="container" style="max-width: 500px; margin-top: 8vh;">
         
-        {{ form.as_p }}
-        
-        <button type="submit">Sign Up</button>
-    </form>
-    
-    <p>Already have an account? <a href="/admin/">Log in here</a>.</p>
+        <section class="entry-card" style="border-left: none;">
+            <h2 style="margin-top: 0; text-align: center;">Create an Author Account</h2>
+            
+            <form method="POST">
+                {% csrf_token %}
+                
+                <fieldset style="border: none; padding: 0; margin: 0 0 var(--space-6) 0;">
+                    {{ form.as_p }}
+                </fieldset>
+                
+                <button type="submit" class="btn" style="width: 100%;">Sign Up</button>
+            </form>
+            
+            <p style="margin-top: var(--space-6); text-align: center; color: var(--text-muted);">
+                Already have an account? 
+                <a href="{% url 'distribution:login' %}" style="color: var(--secondary-color); font-weight: var(--font-bold); text-decoration: none;">
+                    Log in here
+                </a>.
+            </p>
+        </section>
+
+    </main>
 </body>
 </html>
