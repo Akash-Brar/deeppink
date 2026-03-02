@@ -5,6 +5,7 @@ from django.test import override_settings, TestCase
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils.http import urlencode
 from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
@@ -61,7 +62,11 @@ class BaseAPITest(APITestCase):
     # -------------------------
     def test_authors_list_get(self):
         url = reverse("distribution:author-list-api")
-        res = self.client.get(url)
+        params = {
+            'page': 1,
+            'size': 5
+        }
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIsInstance(res.data, list)
         self.assertGreaterEqual(len(res.data), 2)
@@ -127,7 +132,11 @@ class BaseAPITest(APITestCase):
     # -------------------------
     def test_entries_list_returns_collection_object(self):
         url = reverse("distribution:entry-list-api")
-        res = self.client.get(url)
+        params = {
+            'page': 1,
+            'size': 5
+        }
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, 200)
 
         # entry_list_api returns a collection dict, not a list:
@@ -172,7 +181,11 @@ class BaseAPITest(APITestCase):
             "distribution:entry-comments-api",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry1.serial},
         )
-        res = self.client.get(url)
+        params = {
+            'page': 1,
+            'size': 5
+        }
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["type"], "comments")
         self.assertIn("src", res.data)
@@ -818,6 +831,7 @@ class InboxAPITest(APITestCase):
         )
         self.client.logout()
         self.client.login(username='u2', password='pass12345')
+        # Since we sent requests from u1 to the inbox api, they will be treated as remote user
         payload = {
             'type': 'follow',
             # For local follow, we do not provide actor or author, it is derived from request.user and recipient_serial in the url
@@ -895,8 +909,12 @@ class InboxAPITest(APITestCase):
     def test_entry_likes_api(self):
         url = reverse('distribution:entry-likes-api', kwargs={'author_serial': self.author2.serial, 'entry_serial': self.entry_public.serial})
         Like.objects.create(author=self.author1, object_url=self.entry_public.id)
+        params = {
+            'page': 1,
+            'size': 5
+        }
         
-        res = self.client.get(url)
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data['type'], 'likes')
         self.assertEqual(res.data['count'], 1)
@@ -905,8 +923,12 @@ class InboxAPITest(APITestCase):
         comment1 = Comment.objects.create(author=self.author1, entry=self.entry_public, comment="Test")
         url = reverse('distribution:comment-likes-api', kwargs={'author_serial': self.author2.serial, 'entry_serial': self.entry_public.serial, 'comment_fqid': comment1.id})
         Like.objects.create(author=self.author1, object_url=comment1.id)
+        params = {
+            'page': 1,
+            'size': 5
+        }
         
-        res = self.client.get(url)
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data['type'], 'likes')
         self.assertEqual(res.data['count'], 1)
@@ -914,8 +936,12 @@ class InboxAPITest(APITestCase):
     def test_liked_list_api(self):
         url = reverse('distribution:liked-list-api', kwargs={'author_serial': self.author1.serial})
         like = Like.objects.create(author=self.author1, object_url=self.entry_public.id)
+        params = {
+            'page': 1,
+            'size': 5
+        }
         
-        res = self.client.get(url)
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data['type'], 'likes')
         self.assertEqual(res.data['count'], 1)
@@ -931,8 +957,12 @@ class InboxAPITest(APITestCase):
     def test_commented_list_api(self):
         comment1 = Comment.objects.create(author=self.author1, entry=self.entry_public, comment="Test")
         url = reverse('distribution:commented-list-api', kwargs={'author_serial': self.author1.serial})
+        params = {
+            'page': 1,
+            'size': 5
+        }
         
-        res = self.client.get(url)
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res.data), 1)
         self.assertEqual(res.data[0]['type'], 'comment')
@@ -940,7 +970,11 @@ class InboxAPITest(APITestCase):
     def test_commented_detail_api(self):
         comment1 = Comment.objects.create(author=self.author1, entry=self.entry_public, comment="Test")
         url = reverse('distribution:commented-detail-api', kwargs={'author_serial': self.author1.serial, 'comment_serial': comment1.serial})
+        params = {
+            'page': 1,
+            'size': 5
+        }
         
-        res = self.client.get(url)
+        res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data['type'], 'comment')

@@ -1,5 +1,6 @@
 import requests
 from requests.exceptions import RequestException
+from django.db.models.query import QuerySet
 from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author
 from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer
 
@@ -11,14 +12,15 @@ CONTENT_SERIALIZER_MAP = {
     Notification: NotificationSerializer
 }
 
-def get_serializer(obj):
+def get_serializer(obj, **kwargs):
+    if isinstance(obj, QuerySet): return CONTENT_SERIALIZER_MAP.get(obj.model)
     return CONTENT_SERIALIZER_MAP.get(type(obj))
 
-def serializer(obj):
-    return get_serializer(obj)(obj)
+def serializer(obj, **kwargs):
+    return get_serializer(obj)(obj, **kwargs)
 
-def serialize(obj):
-    return serializer(obj).data
+def serialize(obj, **kwargs):
+    return serializer(obj, **kwargs).data
 
 def send(host, target_url, payload):
     try:

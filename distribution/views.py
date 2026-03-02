@@ -117,15 +117,26 @@ def entry_detail_page(request, author_serial, entry_serial):
 def author_list_api(request):
     """List all authors or create a new author"""
     if request.method == 'GET':
-        authors = Author.objects.all()
-        serializer = AuthorSerializer(authors, many=True)
-        return Response(serializer.data)
+
+        try:
+            page_number = int(request.query_params.get('page', 1))
+            page_size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+
+        # 0-indexed start and end from 1-indexed param
+        start = (page_number - 1) * page_size
+        end = start + page_size  # Exclusive
+
+        authors = Author.objects.all()[start:end]
+
+        return Response(serialize(authors, many=True))
     
     elif request.method == 'POST':
         serializer = AuthorSerializer(data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save(host=f"{request.scheme}://{request.get_host()}/")
-            return Response(serializer.data, status=201)  # Using integer status
+            return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
 
 @api_view(['GET', 'PUT', 'DELETE'])
@@ -164,9 +175,11 @@ def entry_list_api(request):
     """List all entries or create a new entry"""
     if request.method == 'GET':
         # basic pagination via query params: ?page=1&size=10
-        page = int(request.query_params.get("page", 1))
-        size = int(request.query_params.get("size", 10))
-        if page < 1: page = 1
+        try:
+            page = int(request.query_params.get('page', 1))
+            size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
         if size < 1: size = 10
 
         qs = Entry.objects.exclude(visibility='DELETED').order_by('-published')
@@ -354,8 +367,10 @@ def inbox_api(request, recipient_serial):
                         'host': actor_data.get('host', ''),
                         'github': actor_data.get('github'),
                         'profileImage': actor_data.get('profileImage'),
-                        'web': actor_data.get('web'),
-                        'remote': True
+                        'web': actor_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
                     }
                 )
                 content_serializer = FollowRequestSerializer(data=data)
@@ -379,8 +394,10 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web'),
-                        'remote': True
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
                     }
                 )
 
@@ -405,8 +422,10 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web'),
-                        'remote': True
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
                     }
                 )
                 
@@ -432,8 +451,10 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web'),
-                        'remote': True
+                        'web': author_data.get('web')
+                    },
+                    create_defaults={
+                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
                     }
                 )
 
@@ -449,7 +470,9 @@ def inbox_api(request, recipient_serial):
         # Send the post to remote if they are a remote user
         if recipient.remote:
             target_url = f"{recipient.id.rstrip('/')}/inbox"
-            send(recipient.host, target_url, serialize(content))
+            succ_sent = send(recipient.host, target_url, serialize(content))
+            if not succ_sent: print("Message not successfully sent.")
+            return Response(serialize(content), status=201)
 
         # Otherwise they are local and need a notification
         else:
@@ -651,44 +674,71 @@ def follow_request_list_api(request, author_serial):
         "items": serializer.data
     }, status=200)
 
-@api_view(["POST"])
-def create_entry(request,author_serial):    
+@api_view(["POST", "GET"])
+def create_entry(request,author_serial):
+    """
+    POST: Create a new entry for the author
+    GET: Get the recent entries paginated for the provided author. Only those visible to the requester based on their relation to the author.
+    """  
 
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
     author = get_object_or_404(Author,serial=author_serial)
 
-    current = get_object_or_404(Author, user=request.user)
-    if current != author:
-        return Response({"detail": "Not Allowed"}, status=403)
-    
-    title = request.data.get("title")
-    content = request.data.get("content")
-    if not title or not content:
-        return Response({"detail": "title and content are required"}, status=400)
-    content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
+    if request.method == 'GET':
+        try:
+            page_number = int(request.query_params.get('page', 1))
+            page_size = int(request.query_params.get('size', 10))
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
 
-    if content_type not in ALLOWED_CONTENT_TYPES:
-        return Response({"detail": "Invalid contentType"}, status=400)
-    
-    visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
-    if visibility not in [
-        Entry.Visibility.PUBLIC,
-        Entry.Visibility.UNLISTED,
-        Entry.Visibility.FRIENDS,
-    ]:
-        return Response({"detail": "Invalid visibility"}, status=400)
-    
-    entry = Entry.objects.create(
-        author=author,
-        title=title,
-        description=request.data.get("description", ""),
-        content=content,
-        contentType=content_type,
-        visibility=visibility,
-    )
+        start = (page_number - 1) * page_size
+        end = start + page_size
 
-    return Response(EntrySerializer(entry).data,status = 201)
+        allowed_vis = [Entry.Visibility.PUBLIC]
+
+        if friends(author, request.user.author):
+            allowed_vis.append(Entry.Visibility.FRIENDS)
+
+        entries = Entry.objects.filter(author=author, visibility__in=allowed_vis).order_by('-published')[start:end]
+
+        if not entries:
+            return Response({'errors': f'No entries on page {page_number}'}, status=404)
+
+        return Response(serialize(entries, many=True), status=200)
+
+    if request.method == 'POST':
+        current = get_object_or_404(Author, user=request.user)
+        if current != author:
+            return Response({"detail": "Not Allowed"}, status=403)
+        
+        title = request.data.get("title")
+        content = request.data.get("content")
+        if not title or not content:
+            return Response({"detail": "title and content are required"}, status=400)
+        content_type = request.data.get("contentType", Entry.ContentType.PLAIN)
+
+        if content_type not in ALLOWED_CONTENT_TYPES:
+            return Response({"detail": "Invalid contentType"}, status=400)
+        
+        visibility = request.data.get("visibility", Entry.Visibility.PUBLIC)
+        if visibility not in [
+            Entry.Visibility.PUBLIC,
+            Entry.Visibility.UNLISTED,
+            Entry.Visibility.FRIENDS,
+        ]:
+            return Response({"detail": "Invalid visibility"}, status=400)
+        
+        entry = Entry.objects.create(
+            author=author,
+            title=title,
+            description=request.data.get("description", ""),
+            content=content,
+            contentType=content_type,
+            visibility=visibility,
+        )
+
+        return Response(EntrySerializer(entry).data,status = 201)
 
 @api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
@@ -844,8 +894,15 @@ def entry_comments_api(request, author_serial, entry_serial):
             include_like_src = (request_author == author) or friends(author, request_author)
 
     if request.method == "GET":
-        page = int(request.query_params.get("page", 1))
-        size = int(request.query_params.get("size", 5))
+        page = 0
+        size = 0
+        try:
+            page = int(request.query_params.get('page', 0))
+            if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+            size = int(request.query_params.get('size', 0))
+            if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"})
         if page < 1:
             page = 1
         if size < 1:
@@ -892,8 +949,15 @@ def entry_likes_api(request, author_serial, entry_serial):
             "src": [],
         })
 
-    page = int(request.query_params.get("page", 1))
-    size = int(request.query_params.get("size", 50))
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
     if size < 1: size = 50
 
@@ -933,8 +997,15 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
             "src": [],
         })
 
-    page = int(request.query_params.get("page", 1))
-    size = int(request.query_params.get("size", 50))
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
     if size < 1: size = 50
 
@@ -965,8 +1036,15 @@ def liked_list_api(request, author_serial):
     author = get_object_or_404(Author, serial=author_serial)
     qs = Like.objects.filter(author=author).order_by("-published")
     
-    page = int(request.query_params.get("page", 1))
-    size = int(request.query_params.get("size", 50))
+    page = 0
+    size = 0
+    try:
+        page = int(request.query_params.get('page', 0))
+        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+        size = int(request.query_params.get('size', 0))
+        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
     if size < 1: size = 50
     
@@ -999,8 +1077,15 @@ def commented_list_api(request, author_serial):
     if request.method == "GET":
         qs = Comment.objects.filter(author=author).order_by("-published")
         
-        page = int(request.query_params.get("page", 1))
-        size = int(request.query_params.get("size", 50))
+        page = 0
+        size = 0
+        try:
+            page = int(request.query_params.get('page', 0))
+            if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
+            size = int(request.query_params.get('size', 0))
+            if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        except ValueError as e:
+            return Response({'errors': f"Error in query params: {str(e)}"})
         if page < 1: page = 1
         if size < 1: size = 50
         
@@ -1009,13 +1094,7 @@ def commented_list_api(request, author_serial):
         page_qs = qs[start:end]
         
         src = CommentSerializer(page_qs, many=True, context={"request": request}).data
-        return Response({
-            "type": "comments",
-            "page_number": page,
-            "size": size,
-            "count": qs.count(),
-            "src": src
-        }, status=200)
+        return Response(src, status=200)    # Commented api should just list them paginated not all that extra info, that's for entry based comment API
 
     elif request.method == "POST":
         if not request.user.is_authenticated:
