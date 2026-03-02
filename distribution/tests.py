@@ -272,7 +272,6 @@ class EntryShareLinkHTMLTests(TestCase):
     # - Returns 404 when accessed by an unauthenticated user
     # ------------------------------------------------------------
     def test_entry_detail_page_friends_not_authenticated_404(self):
-        # The view raises Http404 for friends-only when not authenticated. :contentReference[oaicite:1]{index=1}
         url = reverse(
             "distribution:entry-detail-page",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
@@ -285,7 +284,6 @@ class EntryShareLinkHTMLTests(TestCase):
     # - Returns 404 and cannot be viewed
     # ------------------------------------------------------------
     def test_entry_detail_page_deleted_404(self):
-        # The view raises Http404 for deleted entries. :contentReference[oaicite:2]{index=2}
         url = reverse(
             "distribution:entry-detail-page",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
@@ -407,7 +405,6 @@ class EntryShareLinkAPITests(APITestCase):
         )
         res = self.client.get(url)
 
-        # Depending on your exact implementation of FRIENDS, this might be 401 or 404.
         self.assertIn(res.status_code, [status.HTTP_401_UNAUTHORIZED, status.HTTP_404_NOT_FOUND])
 
     # ------------------------------------------------------------
@@ -420,11 +417,9 @@ class EntryShareLinkAPITests(APITestCase):
             "distribution:author-entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
         )
-        self.client.login(username="u1", password="pass12345")  # owner is authenticated
+        self.client.login(username="u1", password="pass12345")
         res = self.client.get(url)
 
-        # If our code treats "authenticated == allowed" for FRIENDS,
-        # this should be 200. If we later add true friend checks, update this.
         self.assertIn(res.status_code, [status.HTTP_200_OK, status.HTTP_403_FORBIDDEN], res.data)
 
 

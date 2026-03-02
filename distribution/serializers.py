@@ -157,7 +157,7 @@ class CommentSerializer(serializers.ModelSerializer):
             src = LikeSerializer(qs[:size], many=True, context={"request": request}).data
 
         likes_id = f"{obj.id}/likes"
-        likes_web = obj.web or obj.entry.web  # reasonable fallback
+        likes_web = obj.web or obj.entry.web  # fallback
 
         return {
             "type": "likes",
@@ -172,7 +172,7 @@ class CommentSerializer(serializers.ModelSerializer):
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
-    object = serializers.URLField(source='object_url')  # Maps to the spec's 'object' field
+    object = serializers.URLField(source='object_url') 
     id = serializers.URLField(read_only=True)
     
     class Meta:

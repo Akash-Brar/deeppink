@@ -12,10 +12,8 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
-import requests
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
-from django.contrib import messages
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -112,19 +110,14 @@ def entry_detail_page(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Visibility rules (match what your API is doing)
     if entry.visibility == Entry.Visibility.DELETED:
         raise Http404("Entry not found")
 
     if entry.visibility == Entry.Visibility.FRIENDS:
         if not request.user.is_authenticated:
-            # you can redirect to login if you prefer
             raise Http404("Entry not found")
 
-        # TODO: replace with real “friends” check if you implement it later
-
-    # PUBLIC and UNLISTED: anyone can view
-    share_url = entry.id  # FQID to copy/share
+    share_url = entry.id
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
@@ -215,7 +208,6 @@ def entry_list_api(request):
             "src": src,
         })
 
-    # POST create (yours is fine structurally)
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
 
@@ -489,7 +481,6 @@ def entry_detail_crud(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
-    # ---- GET: anyone who is allowed can view ----
     if request.method == "GET":
         if entry.visibility == Entry.Visibility.DELETED:
             return Response({"detail": "Entry not found"}, status=404)
@@ -500,7 +491,7 @@ def entry_detail_crud(request, author_serial, entry_serial):
         if entry.visibility == Entry.Visibility.FRIENDS:
             if not request.user.is_authenticated:
                 return Response({"detail": "Authentication required"}, status=401)
-            # TODO: if you have real friend logic, check it here
+
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         return Response({"detail": "Entry not found"}, status=404)
@@ -594,12 +585,10 @@ def comment_detail_api(request, serial):
     """Retrieve, update or delete a comment"""
     comment = get_object_or_404(Comment, serial=serial)
     
-    # GET is public for comments on visible entries
     if request.method == 'GET':
         serializer = CommentSerializer(comment)
         return Response(serializer.data)
     
-    # PUT/DELETE require authentication and ownership
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
     
@@ -621,14 +610,11 @@ def comment_detail_api(request, serial):
 def entry_comments_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
 
-    # Your Entry model uses FQID as PK, but also has serial UUID.
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Decide whether we should include likes.src for comment likes collections
     include_like_src = entry.visibility in ["PUBLIC", "UNLISTED"]
 
     if entry.visibility == "FRIENDS":
-        # TODO: replace with your actual friends check
         include_like_src = request.user.is_authenticated
 
     if request.method == "GET":
@@ -655,8 +641,8 @@ def entry_comments_api(request, author_serial, entry_serial):
 
         return Response({
             "type": "comments",
-            "web": entry.web,                 # html page for entry (ok per spec)
-            "id": f"{entry.id}/comments",     # REST id
+            "web": entry.web,
+            "id": f"{entry.id}/comments",
             "page_number": page,
             "size": size,
             "count": count,
@@ -680,7 +666,7 @@ def entry_comments_api(request, author_serial, entry_serial):
         entry=entry,
         comment=comment_text,
         contentType=content_type,
-        web=entry.web,  # optional, but matches your examples nicely
+        web=entry.web,
     )
 
     out = CommentSerializer(
