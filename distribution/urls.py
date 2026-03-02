@@ -13,7 +13,16 @@ urlpatterns = [
     path('login/', auth_views.LoginView.as_view(template_name='distribution/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(next_page='/login/'), name='logout'),
 
+    path('authors/<uuid:serial>/', views.profile_view, name='profile'), # For viewing an author's profile page
+
     path('', views.home_page, name='home'),
+
+    path("authors/<uuid:author_serial>/entries/<uuid:entry_serial>/", views.entry_detail_page, name="entry-detail-page"),
+
+    path("images/upload/", views.image_upload_page, name="image-upload-page"),
+
+    path("api/images/", views.hosted_image_list_api, name="hosted-image-list-api"),
+    path("api/images/<uuid:serial>/", views.hosted_image_detail_api, name="hosted-image-detail-api"),
 
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
