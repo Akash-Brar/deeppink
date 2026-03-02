@@ -9,6 +9,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
+from drf_spectacular.utils import extend_schema #this is so swagger can understand the serializers
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
@@ -16,6 +17,7 @@ import requests
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 from django.http import Http404
+
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -98,16 +100,18 @@ def entry_detail_page(request, author_serial, entry_serial):
             # you can redirect to login if you prefer
             raise Http404("Entry not found")
 
-        # TODO: replace with real “friends” check if you implement it later
+        
 
     # PUBLIC and UNLISTED: anyone can view
-    share_url = entry.id  # FQID to copy/share
+    share_url = entry.id  
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
         "share_url": entry.id,
     })
 
+@extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")
+@extend_schema(methods=['POST'], request=AuthorSerializer, responses={201: AuthorSerializer}, description="Create a new author profile.")
 @api_view(['GET', 'POST'])
 def author_list_api(request):
     """List all authors or create a new author"""
@@ -123,6 +127,11 @@ def author_list_api(request):
             return Response(serializer.data, status=201)  # Using integer status
         return Response(serializer.errors, status=400)
 
+
+
+@extend_schema(methods=['GET'], responses=AuthorSerializer, description="Retrieve a specific author's profile.")
+@extend_schema(methods=['PUT'], request=AuthorSerializer, responses=AuthorSerializer, description="Update an author's profile.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Delete an author.")
 @api_view(['GET', 'PUT', 'DELETE'])
 @parser_classes([MultiPartParser, FormParser])
 def author_detail_api(request, serial):
@@ -154,6 +163,10 @@ def author_detail_api(request, serial):
         author.user.save()
         return Response(status=204)
     
+
+
+@extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get a list of public entries (paginated).")
+@extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry.")
 @api_view(['GET', 'POST'])
 def entry_list_api(request):
     """List all entries or create a new entry"""
@@ -179,7 +192,7 @@ def entry_list_api(request):
             many=True,
             context={
                 "request": request,
-                "include_comment_src": True,  # public list can include first page
+                "include_comment_src": True,  #
                 "include_like_src": True,
             }
         ).data
@@ -192,7 +205,6 @@ def entry_list_api(request):
             "src": src,
         })
 
-    # POST create (yours is fine structurally)
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
 
@@ -203,6 +215,10 @@ def entry_list_api(request):
         return Response(serializer.data, status=201)
     return Response(serializer.errors, status=400)
 
+
+@extend_schema(methods=['GET'], responses=EntrySerializer, description="Retrieve a specific entry.")
+@extend_schema(methods=['PUT'], request=EntrySerializer, responses=EntrySerializer, description="Update an existing entry.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Delete an entry.")
 @api_view(['GET', 'PUT', 'DELETE'])
 def entry_detail_api(request, serial):
     """Retrieve, update or delete an entry"""
@@ -246,7 +262,9 @@ def entry_detail_api(request, serial):
         entry.save()
         return Response(status=204)
 
-
+@extend_schema(methods=['GET'], responses=NotificationSerializer(many=True), description="Get all notifications in the author's inbox.")
+@extend_schema(methods=['PUT'], responses={201: NotificationSerializer}, description="Send a Follow, Like, Post, or Comment to the inbox.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Clear the inbox.")
 @api_view(['PUT', 'GET'])
 def inbox_api(request, recipient_serial):
     """List all notifications of a recipient with GET or create a new Like/Follow/Comment/Entry notification and corresponding object."""
@@ -333,6 +351,8 @@ def inbox_api(request, recipient_serial):
         Notification.objects.filter(recipient=author).delete()
         return Response(status=204) 
 
+
+@extend_schema(methods=['GET'], responses=NotificationSerializer, description="Get the details of a single notification.")
 @api_view(['GET'])
 def inbox_detail_api(request, notification_serial):
     """Get the details of a single notification."""
@@ -367,6 +387,8 @@ def inbox_view(request):
         'author':author.data
         })    
 
+
+@extend_schema(methods=['GET'], responses=AuthorProfileSerializer, description="Get a list of all followers for this author.")
 @api_view(["GET"])
 def follower_list_api(request, author_serial):
     """
@@ -385,6 +407,9 @@ def follower_list_api(request, author_serial):
         'followers': followers
     }, status=200)
 
+@extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if a specific foreign author is a follower.")
+@extend_schema(methods=['PUT'], responses={200: None}, description="Add a foreign author as a follower.")
+@extend_schema(methods=['DELETE'], responses={200: None}, description="Remove a foreign author as a follower.")
 @api_view(["GET", "PUT", "DELETE"])
 def follower_api(request, author_serial, foreign_author_fqid):
     """
@@ -420,7 +445,8 @@ def follower_api(request, author_serial, foreign_author_fqid):
             return Response(status=200)
         else:
             return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
-    
+
+@extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for a specific author.")
 @api_view(["POST"])
 def create_entry(request,author_serial):
 
@@ -460,13 +486,16 @@ def create_entry(request,author_serial):
 
     return Response(EntrySerializer(entry).data,status = 201)
 
+
+@extend_schema(methods=['GET'], responses=EntrySerializer, description="Retrieve an entry for a specific author.")
+@extend_schema(methods=['PUT'], request=EntrySerializer, responses=EntrySerializer, description="Update a specific author's entry.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific author's entry.")
 @api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
 
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
-    # ---- GET: anyone who is allowed can view ----
     if request.method == "GET":
         if entry.visibility == Entry.Visibility.DELETED:
             return Response({"detail": "Entry not found"}, status=404)
@@ -477,7 +506,6 @@ def entry_detail_crud(request, author_serial, entry_serial):
         if entry.visibility == Entry.Visibility.FRIENDS:
             if not request.user.is_authenticated:
                 return Response({"detail": "Authentication required"}, status=401)
-            # TODO: if you have real friend logic, check it here
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         return Response({"detail": "Entry not found"}, status=404)
@@ -526,6 +554,8 @@ def entry_detail_crud(request, author_serial, entry_serial):
     entry.save(update_fields=["visibility"])
     return Response(status=204)
 
+
+@extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get a list of all entries by a specific author.")
 @api_view(["GET"])
 def my_entries_api(request, author_serial):
     if not request.user.is_authenticated:
@@ -546,7 +576,8 @@ def my_entries_api(request, author_serial):
 
     return Response(EntrySerializer(entries, many=True).data, status=200)
     
-    
+@extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="List all comments globally.")
+@extend_schema(methods=['POST'], request=CommentSerializer, responses={201: CommentSerializer}, description="Create a new comment globally.")
 @api_view(['GET', 'POST'])
 def comment_list_api(request):
     """List all comments or create a new comment"""
@@ -565,7 +596,11 @@ def comment_list_api(request):
             serializer.save(author=author)
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
-    
+
+
+@extend_schema(methods=['GET'], responses=CommentSerializer, description="Retrieve a specific comment.")
+@extend_schema(methods=['PUT'], request=CommentSerializer, responses=CommentSerializer, description="Update a specific comment.")
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific comment.")
 @api_view(['GET', 'PUT', 'DELETE'])
 def comment_detail_api(request, serial):
     """Retrieve, update or delete a comment"""
@@ -594,6 +629,9 @@ def comment_detail_api(request, serial):
         comment.delete()
         return Response(status=204)
 
+
+@extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get a paginated list of comments for an entry.")
+@extend_schema(methods=['POST'], request=CommentSerializer, responses={201: CommentSerializer}, description="Add a new comment to an entry.")
 @api_view(["GET", "POST"])
 def entry_comments_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -605,7 +643,6 @@ def entry_comments_api(request, author_serial, entry_serial):
     include_like_src = entry.visibility in ["PUBLIC", "UNLISTED"]
 
     if entry.visibility == "FRIENDS":
-        # TODO: replace with your actual friends check
         include_like_src = request.user.is_authenticated
 
     if request.method == "GET":
@@ -632,15 +669,14 @@ def entry_comments_api(request, author_serial, entry_serial):
 
         return Response({
             "type": "comments",
-            "web": entry.web,                 # html page for entry (ok per spec)
-            "id": f"{entry.id}/comments",     # REST id
+            "web": entry.web,                 
+            "id": f"{entry.id}/comments",     
             "page_number": page,
             "size": size,
             "count": count,
             "src": src,
         })
 
-    # POST: create a new comment on this entry (local author action)
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
 
@@ -657,7 +693,7 @@ def entry_comments_api(request, author_serial, entry_serial):
         entry=entry,
         comment=comment_text,
         contentType=content_type,
-        web=entry.web,  # optional, but matches your examples nicely
+        web=entry.web,  
     )
 
     out = CommentSerializer(
@@ -667,6 +703,8 @@ def entry_comments_api(request, author_serial, entry_serial):
 
     return Response(out, status=201)
 
+
+@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes for a specific entry.")
 @api_view(["GET"])
 def entry_likes_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -862,6 +900,9 @@ def edit_entry_view(request, author_serial, entry_serial):
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
+
+@extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images (Admin only).")
+@extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
 def hosted_image_list_api(request):
@@ -885,6 +926,8 @@ def hosted_image_list_api(request):
     hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
     return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
 
+
+@extend_schema(methods=['GET'], responses=HostedImageSerializer, description="Retrieve details of a specific hosted image (Admin only).")
 @api_view(["GET"])
 def hosted_image_detail_api(request, serial):
     if not _require_staff(request):

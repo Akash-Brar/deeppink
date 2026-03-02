@@ -34,7 +34,7 @@ class BaseAPITest(APITestCase):
             github="https://github.com/author2",
         )
 
-        # One public entry by author1 (entry_list_api only returns PUBLIC)
+        # One public entry by author1 
         self.entry1 = Entry.objects.create(
             author=self.author1,
             title="Hello",
@@ -52,9 +52,9 @@ class BaseAPITest(APITestCase):
             contentType="text/markdown",
         )
 
-    # -------------------------
+ 
     # AUTHORS
-    # -------------------------
+   
     def test_authors_list_get(self):
         url = reverse("distribution:author-list-api")
         res = self.client.get(url)
@@ -118,9 +118,7 @@ class BaseAPITest(APITestCase):
         self.author1.refresh_from_db()
         self.assertTrue(bool(self.author1.profileImage))
 
-    # -------------------------
     # ENTRIES
-    # -------------------------
     def test_entries_list_returns_collection_object(self):
         url = reverse("distribution:entry-list-api")
         res = self.client.get(url)
@@ -160,9 +158,7 @@ class BaseAPITest(APITestCase):
         self.assertEqual(res.data["type"], "entry")
         self.assertEqual(res.data["title"], "New")
 
-    # -------------------------
     # ENTRY COMMENTS COLLECTION
-    # -------------------------
     def test_entry_comments_get_collection(self):
         url = reverse(
             "distribution:entry-comments-api",
@@ -449,12 +445,11 @@ class EntryShareLinkHTMLTests(TestCase):
             visibility=Entry.Visibility.DELETED,
         )
 
-    # ------------------------------------------------------------
+   
     # Test that a PUBLIC entry detail page:
     # - Returns HTTP 200
     # - Contains the FQID (entry.id)
     # - Contains the Copy Link button and required HTML elements
-    # ------------------------------------------------------------
     def test_entry_detail_page_public_renders_and_contains_copy_link_markup(self):
         url = reverse(
             "distribution:entry-detail-page",
@@ -471,12 +466,9 @@ class EntryShareLinkHTMLTests(TestCase):
         self.assertContains(res, 'id="copyLinkBtn"')
         self.assertContains(res, 'id="copyStatus"')
 
-    # ------------------------------------------------------------
-    # Test that a FRIENDS-only entry:
-    # - Returns 404 when accessed by an unauthenticated user
-    # ------------------------------------------------------------
+    # Test that a FRIENDS only entry:
+    # Returns 404 when accessed by an unauthenticated user
     def test_entry_detail_page_friends_not_authenticated_404(self):
-        # The view raises Http404 for friends-only when not authenticated. :contentReference[oaicite:1]{index=1}
         url = reverse(
             "distribution:entry-detail-page",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
@@ -484,12 +476,9 @@ class EntryShareLinkHTMLTests(TestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, 404)
 
-    # ------------------------------------------------------------
     # Test that a DELETED entry:
-    # - Returns 404 and cannot be viewed
-    # ------------------------------------------------------------
+    # Returns 404 and cannot be viewed
     def test_entry_detail_page_deleted_404(self):
-        # The view raises Http404 for deleted entries. :contentReference[oaicite:2]{index=2}
         url = reverse(
             "distribution:entry-detail-page",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
@@ -556,12 +545,11 @@ class EntryShareLinkAPITests(APITestCase):
             visibility=Entry.Visibility.DELETED,
         )
 
-    # ------------------------------------------------------------
+    
     # Test that a PUBLIC entry:
     # - Can be retrieved via GET
     # - Returns HTTP 200
     # - Returns correct entry data including correct FQID
-    # ------------------------------------------------------------
     def test_author_entry_detail_get_public_returns_200(self):
         url = reverse(
             "distribution:author-entry-detail",
@@ -572,11 +560,9 @@ class EntryShareLinkAPITests(APITestCase):
         self.assertEqual(res.data["type"], "entry")
         self.assertEqual(res.data["id"], self.entry_public.id)
 
-    # ------------------------------------------------------------
     # Test that an UNLISTED entry:
     # - Can still be accessed directly via its FQID
     # - Returns HTTP 200
-    # ------------------------------------------------------------
     def test_author_entry_detail_get_unlisted_returns_200(self):
         url = reverse(
             "distribution:author-entry-detail",
@@ -586,11 +572,9 @@ class EntryShareLinkAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.assertEqual(res.data["id"], self.entry_unlisted.id)
 
-    # ------------------------------------------------------------
     # Test that a DELETED entry:
     # - Cannot be accessed via GET
     # - Returns HTTP 404
-    # ------------------------------------------------------------
     def test_author_entry_detail_get_deleted_returns_404(self):
         url = reverse(
             "distribution:author-entry-detail",
@@ -599,11 +583,9 @@ class EntryShareLinkAPITests(APITestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND, res.data)
 
-    # ------------------------------------------------------------
-    # Test that a FRIENDS-only entry:
+    # Test that a FRIENDS only entry:
     # - Cannot be accessed by an anonymous user
     # - Returns 401 or 404 depending on implementation
-    # ------------------------------------------------------------
     def test_author_entry_detail_get_friends_unauthenticated_denied(self):
         url = reverse(
             "distribution:author-entry-detail",
@@ -611,14 +593,11 @@ class EntryShareLinkAPITests(APITestCase):
         )
         res = self.client.get(url)
 
-        # Depending on your exact implementation of FRIENDS, this might be 401 or 404.
         self.assertIn(res.status_code, [status.HTTP_401_UNAUTHORIZED, status.HTTP_404_NOT_FOUND])
 
-    # ------------------------------------------------------------
-    # Test that a FRIENDS-only entry:
-    # - Can be accessed by an authenticated user (currently owner)
+    # Test that a FRIENDS only entry:
+    # - Can be accessed by an authenticated user 
     # - Returns 200 if allowed by implementation
-    # ------------------------------------------------------------
     def test_author_entry_detail_get_friends_authenticated_allows(self):
         url = reverse(
             "distribution:author-entry-detail",
@@ -627,8 +606,7 @@ class EntryShareLinkAPITests(APITestCase):
         self.client.login(username="u1", password="pass12345")  # owner is authenticated
         res = self.client.get(url)
 
-        # If our code treats "authenticated == allowed" for FRIENDS,
-        # this should be 200. If we later add true friend checks, update this.
+        
         self.assertIn(res.status_code, [status.HTTP_200_OK, status.HTTP_403_FORBIDDEN], res.data)
 
 

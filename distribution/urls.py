@@ -1,6 +1,8 @@
 from django.urls import path, include
 from . import views
 import django.contrib.auth.views as auth_views
+# Add this new import for Swagger
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 app_name = "distribution"
 
 urlpatterns = [
@@ -21,6 +23,12 @@ urlpatterns = [
 
     path("images/upload/", views.image_upload_page, name="image-upload-page"),
 
+    #for api documentation with swagger
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='distribution:schema'), name='api-docs'),
+
+
+    # API endpoints
     path("api/images/", views.hosted_image_list_api, name="hosted-image-list-api"),
     path("api/images/<uuid:serial>/", views.hosted_image_detail_api, name="hosted-image-detail-api"),
 

@@ -25,6 +25,7 @@ class AuthorProfileSerializer(AuthorSerializer):
     followers = serializers.SerializerMethodField()
     
     class Meta:
+        model = Author
         fields = AuthorSerializer.Meta.fields + ['following', 'followers']
     
     def to_representation(self, instance):
