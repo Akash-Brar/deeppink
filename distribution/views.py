@@ -354,7 +354,8 @@ def inbox_api(request, recipient_serial):
                         'host': actor_data.get('host', ''),
                         'github': actor_data.get('github'),
                         'profileImage': actor_data.get('profileImage'),
-                        'web': actor_data.get('web')
+                        'web': actor_data.get('web'),
+                        'remote': True
                     }
                 )
                 content_serializer = FollowRequestSerializer(data=data)
@@ -378,7 +379,8 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
+                        'web': author_data.get('web'),
+                        'remote': True
                     }
                 )
 
@@ -403,7 +405,8 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
+                        'web': author_data.get('web'),
+                        'remote': True
                     }
                 )
                 
@@ -429,7 +432,8 @@ def inbox_api(request, recipient_serial):
                         'host': author_data.get('host', ''),
                         'github': author_data.get('github'),
                         'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
+                        'web': author_data.get('web'),
+                        'remote': True
                     }
                 )
 
@@ -824,7 +828,7 @@ def comment_detail_api(request, serial):
         comment.delete()
         return Response(status=204)
 
-@api_view(["GET", "POST"])
+@api_view(["GET"])
 def entry_comments_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
 
@@ -840,7 +844,6 @@ def entry_comments_api(request, author_serial, entry_serial):
             include_like_src = (request_author == author) or friends(author, request_author)
 
     if request.method == "GET":
-        # pagination: ?page=1&size=5
         page = int(request.query_params.get("page", 1))
         size = int(request.query_params.get("size", 5))
         if page < 1:
@@ -870,45 +873,6 @@ def entry_comments_api(request, author_serial, entry_serial):
             "count": count,
             "src": src,
         })
-
-    # POST: create a new comment on this entry (local author action)
-    if not request.user.is_authenticated:
-        return Response({"error": "Authentication required"}, status=401)
-
-    commenter = get_object_or_404(Author, user=request.user)
-
-    comment_text = request.data.get("comment", "")
-    content_type = request.data.get("contentType", "text/markdown")
-
-    if not comment_text:
-        return Response({"error": "comment is required"}, status=400)
-
-    c = Comment.objects.create(
-        author=commenter,
-        entry=entry,
-        comment=comment_text,
-        contentType=content_type,
-        web=entry.web,
-    )
-
-    # Forward the comment to the entry's author's inbox
-    if entry.author.remote:
-        from .utils import send, serialize
-        target_url = f"{entry.author.id.rstrip('/')}/inbox"
-        send(entry.author.host, target_url, serialize(c))
-    else:
-        from .models import Notification
-        Notification.objects.create(
-            recipient=entry.author,
-            content=c
-        )
-
-    out = CommentSerializer(
-        c,
-        context={"request": request, "include_like_src": include_like_src},
-    ).data
-
-    return Response(out, status=201)
 
 @api_view(["GET"])
 def entry_likes_api(request, author_serial, entry_serial):
@@ -1028,22 +992,81 @@ def liked_detail_api(request, author_serial, like_serial):
     
     return Response(LikeSerializer(like).data)
 
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 def commented_list_api(request, author_serial):
     author = get_object_or_404(Author, serial=author_serial)
-    qs = Comment.objects.filter(author=author).order_by("-published")
     
-    page = int(request.query_params.get("page", 1))
-    size = int(request.query_params.get("size", 50))
-    if page < 1: page = 1
-    if size < 1: size = 50
-    
-    start = (page - 1) * size
-    end = start + size
-    page_qs = qs[start:end]
-    
-    src = CommentSerializer(page_qs, many=True, context={"request": request}).data
-    return Response(src, status=200)
+    if request.method == "GET":
+        qs = Comment.objects.filter(author=author).order_by("-published")
+        
+        page = int(request.query_params.get("page", 1))
+        size = int(request.query_params.get("size", 50))
+        if page < 1: page = 1
+        if size < 1: size = 50
+        
+        start = (page - 1) * size
+        end = start + size
+        page_qs = qs[start:end]
+        
+        src = CommentSerializer(page_qs, many=True, context={"request": request}).data
+        return Response({
+            "type": "comments",
+            "page_number": page,
+            "size": size,
+            "count": qs.count(),
+            "src": src
+        }, status=200)
+
+    elif request.method == "POST":
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+            
+        commenter = get_object_or_404(Author, user=request.user)
+        if commenter != author:
+            return Response({"error": "Forbidden"}, status=403)
+            
+        comment_text = request.data.get("comment", "")
+        content_type = request.data.get("contentType", "text/markdown")
+        
+        # Accommodate object or object_url depending on payloads (I originally did object_url and object but realized it has to be entry but keeping the other just in case)
+        entry_id = request.data.get("entry") or request.data.get("object") or request.data.get("object_url")
+        
+        if not comment_text:
+            return Response({"error": "comment is required"}, status=400)
+            
+        if not entry_id:
+            return Response({"error": "object/object_url is required"}, status=400)
+            
+        entry = Entry.objects.filter(id=entry_id).first()
+        if not entry:
+            return Response({"error": "Target entry not found"}, status=404)
+            
+        comment = Comment.objects.create(
+            author=commenter,
+            entry=entry,
+            comment=comment_text,
+            contentType=content_type,
+            web=entry.web,
+        )
+
+        # If the other is from a remote node we send it off to their inbox, otherwise just make a notification here
+        if entry.author.remote:
+            from .utils import send, serialize
+            target_url = f"{entry.author.id.rstrip('/')}/inbox"
+            send(entry.author.host, target_url, serialize(comment))
+        else:
+            from .models import Notification
+            Notification.objects.create(
+                recipient=entry.author,
+                content=comment
+            )
+
+        out = CommentSerializer(
+            comment,
+            context={"request": request},
+        ).data
+
+        return Response(out, status=201)
 
 @api_view(["GET"])
 def commented_detail_api(request, author_serial, comment_serial):

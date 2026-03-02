@@ -180,19 +180,19 @@ class BaseAPITest(APITestCase):
 
     def test_entry_comments_post_requires_auth(self):
         url = reverse(
-            "distribution:entry-comments-api",
-            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry1.serial},
+            "distribution:commented-list-api",
+            kwargs={"author_serial": self.author1.serial},
         )
-        res = self.client.post(url, data={"comment": "yo"}, format="json")
+        res = self.client.post(url, data={"comment": "yo", "object_url": self.entry1.id}, format="json")
         self.assertEqual(res.status_code, 401)
 
     def test_entry_comments_post_authenticated_creates(self):
-        url = reverse(
-            "distribution:entry-comments-api",
-            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry1.serial},
-        )
         self.client.login(username="u2", password="pass12345")
-        res = self.client.post(url, data={"comment": "Second!"}, format="json")
+        url = reverse(
+            "distribution:commented-list-api",
+            kwargs={"author_serial": self.author2.serial},
+        )
+        res = self.client.post(url, data={"comment": "Second!", "object_url": self.entry1.id}, format="json")
         self.assertEqual(res.status_code, 201)
         self.assertEqual(res.data["type"], "comment")
         self.assertEqual(res.data["comment"], "Second!")
