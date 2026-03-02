@@ -1,4 +1,3 @@
-import base64
 import io
 import tempfile
 from django.test import override_settings, TestCase
@@ -10,6 +9,9 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import Author, Entry, Comment, HostedImage
+
+# Run all tests: python manage.py test distribution
+# Run specific test class: python manage.py test distribution.tests.{ClassNameHere}
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
 
@@ -645,3 +647,349 @@ class HostedImageAPITests(APITestCase):
         img = SimpleUploadedFile("test.png", b"notreallypng", content_type="image/png")
         res = self.client.post("/api/images/", {"image": img}, format="multipart")
         self.assertEqual(res.status_code, 403)
+
+# Helper function to create a simple image file for testing uploads
+def make_test_image_file(name="test.png", size=(10, 10), fmt="PNG"):
+    buf = io.BytesIO()
+    img = Image.new("RGB", size)
+    img.save(buf, format=fmt)
+    buf.seek(0)
+    return buf
+
+class AuthorProfileEditAPITests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="u2", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Author One",
+            github="https://github.com/author1",
+            description="Old description",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Author Two",
+            github="https://github.com/author2",
+            description="Other description",
+        )
+
+    # ------------------------------------------------------------
+    # Test that the OWNER can update their profile fields:
+    # - displayName
+    # - description
+    # - github
+    # using multipart/form-data PUT to /api/authors/<serial>/
+    # ------------------------------------------------------------
+    def test_author_put_owner_can_update_text_fields(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u1", password="pass12345")
+
+        payload = {
+            "displayName": "New Name",
+            "description": "New description here",
+            "github": "https://github.com/newuser",
+        }
+
+        res = self.client.put(url, data=payload, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.author1.refresh_from_db()
+        self.assertEqual(self.author1.displayName, "New Name")
+        self.assertEqual(self.author1.description, "New description here")
+        self.assertEqual(self.author1.github, "https://github.com/newuser")
+
+    # ------------------------------------------------------------
+    # Test that the OWNER can upload a profile image via multipart PUT.
+    # This verifies:
+    # - multipart parsing works
+    # - ImageField validation passes
+    # - profileImage is saved on the Author model
+    # ------------------------------------------------------------
+    def test_author_put_owner_can_upload_profile_image(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u1", password="pass12345")
+
+        img_buf = make_test_image_file()
+        upload = SimpleUploadedFile("test.png", img_buf.read(), content_type="image/png")
+
+        res = self.client.put(url, data={"profileImage": upload}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.author1.refresh_from_db()
+        self.assertTrue(bool(self.author1.profileImage), "Expected profileImage to be set after upload")
+
+    # ------------------------------------------------------------
+    # Test that an UNAUTHENTICATED request cannot edit an author.
+    # Should return 401 from the permission check in author_detail_api.
+    # ------------------------------------------------------------
+    def test_author_put_unauthenticated_denied(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+
+        res = self.client.put(url, data={"displayName": "Hacker"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED, res.data)
+
+    # ------------------------------------------------------------
+    # Test that an AUTHENTICATED non-owner cannot edit someone else's author.
+    # Should return 403 from the "request.user != author.user" check.
+    # ------------------------------------------------------------
+    def test_author_put_non_owner_denied(self):
+        url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
+        self.client.login(username="u2", password="pass12345")
+
+        res = self.client.put(url, data={"displayName": "Not allowed"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.data)
+
+class AuthorScopedEntryCRUDTests(APITestCase):
+    """
+    URLs (from urls.py):
+      - POST   /api/authors/<author_serial>/entries/                      name=author-entry-create
+      - GET    /api/authors/<author_serial>/entries/<entry_serial>/       name=author-entry-detail
+      - PUT    /api/authors/<author_serial>/entries/<entry_serial>/       name=author-entry-detail
+      - DELETE /api/authors/<author_serial>/entries/<entry_serial>/       name=author-entry-detail
+      - GET    /api/authors/<author_serial>/entries/mine/                 name=my-entries-api
+    """
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="u1", password="pass12345")
+        self.user2 = User.objects.create_user(username="u2", password="pass12345")
+
+        self.author1 = Author.objects.create(
+            user=self.user1,
+            host="http://testserver/",
+            displayName="Author One",
+            github="https://github.com/author1",
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2,
+            host="http://testserver/",
+            displayName="Author Two",
+            github="https://github.com/author2",
+        )
+
+        self.entry_public = Entry.objects.create(
+            author=self.author1,
+            title="Public",
+            description="d",
+            contentType=Entry.ContentType.PLAIN,
+            content="hello",
+            visibility=Entry.Visibility.PUBLIC,
+        )
+
+        self.entry_deleted = Entry.objects.create(
+            author=self.author1,
+            title="Deleted",
+            description="d",
+            contentType=Entry.ContentType.PLAIN,
+            content="bye",
+            visibility=Entry.Visibility.DELETED,
+        )
+
+        self.entry_friends = Entry.objects.create(
+            author=self.author1,
+            title="Friends",
+            description="d",
+            contentType=Entry.ContentType.PLAIN,
+            content="secret",
+            visibility=Entry.Visibility.FRIENDS,
+        )
+
+
+    # -------------------------
+    # POST create_entry
+    # -------------------------
+    def test_author_entry_create_requires_auth(self):
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(url, data={"title": "t", "content": "c"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_author_entry_create_forbidden_if_not_owner(self):
+        self.client.login(username="u2", password="pass12345")
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(url, data={"title": "t", "content": "c"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_author_entry_create_missing_title_or_content(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(url, data={"title": "", "content": ""}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+    def test_author_entry_create_invalid_content_type(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(
+            url,
+            data={"title": "t", "content": "c", "contentType": "not/a-real-type"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_author_entry_create_invalid_visibility(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(
+            url,
+            data={"title": "t", "content": "c", "visibility": "PRIVATE"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+    def test_author_entry_create_success_plain(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse("distribution:author-entry-create", kwargs={"author_serial": self.author1.serial})
+        res = self.client.post(
+            url,
+            data={
+                "title": "New One",
+                "description": "desc",
+                "content": "Body",
+                "contentType": Entry.ContentType.PLAIN,
+                "visibility": Entry.Visibility.UNLISTED,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data["type"], "entry")
+        self.assertEqual(res.data["title"], "New One")
+        self.assertTrue(Entry.objects.filter(author=self.author1, title="New One").exists())
+
+    # -------------------------
+    # GET/PUT/DELETE entry_detail_crud
+    # -------------------------
+    def test_author_entry_detail_get_deleted_returns_404(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+    def test_author_entry_detail_get_public_returns_200(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["type"], "entry")
+        self.assertEqual(res.data["id"], self.entry_public.id)
+
+    def test_author_entry_detail_get_friends_requires_auth(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
+        )
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_author_entry_detail_put_requires_auth(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.put(url, data={"title": "x", "content": "y"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_author_entry_detail_put_forbidden_if_not_owner(self):
+        self.client.login(username="u2", password="pass12345")
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.put(url, data={"title": "x", "content": "y"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_author_entry_detail_put_invalid_visibility(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.put(
+            url,
+            data={"title": "x", "content": "y", "visibility": "PRIVATE"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+    def test_author_entry_detail_put_success(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.put(
+            url,
+            data={
+                "title": "Updated",
+                "content": "Updated content",
+                "description": "new desc",
+                "contentType": Entry.ContentType.MARKDOWN,
+                "visibility": Entry.Visibility.FRIENDS,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.entry_public.refresh_from_db()
+        self.assertEqual(self.entry_public.title, "Updated")
+        self.assertEqual(self.entry_public.visibility, Entry.Visibility.FRIENDS)
+        self.assertEqual(self.entry_public.contentType, Entry.ContentType.MARKDOWN)
+
+    def test_author_entry_detail_delete_requires_auth(self):
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_author_entry_detail_delete_forbidden_if_not_owner(self):
+        self.client.login(username="u2", password="pass12345")
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_author_entry_detail_delete_success_soft_delete(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse(
+            "distribution:author-entry-detail",
+            kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
+        )
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.entry_public.refresh_from_db()
+        self.assertEqual(self.entry_public.visibility, Entry.Visibility.DELETED)
+
+    # -------------------------
+    # GET my_entries_api
+    # -------------------------
+    def test_my_entries_requires_auth(self):
+        url = reverse("distribution:my-entries-api", kwargs={"author_serial": self.author1.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_my_entries_forbidden_if_not_owner(self):
+        self.client.login(username="u2", password="pass12345")
+        url = reverse("distribution:my-entries-api", kwargs={"author_serial": self.author1.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_my_entries_excludes_deleted(self):
+        self.client.login(username="u1", password="pass12345")
+        url = reverse("distribution:my-entries-api", kwargs={"author_serial": self.author1.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        titles = [e["title"] for e in res.data]
+        self.assertIn("Public", titles)
+        self.assertNotIn("Deleted", titles)

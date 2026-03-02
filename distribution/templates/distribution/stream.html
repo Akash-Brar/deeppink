@@ -13,13 +13,35 @@
 
 {% if entries %}
   {% for entry in entries %}
-    <div class="entry-card">
-      <div class="entry-meta">
-        <strong>{{ entry.author.displayName }}</strong>
-        <div class="entry-meta-right">
-          <span>{{ entry.visibility }}</span>
-          <span>{{ entry.published|date:"M d, Y" }}</span>
+    <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" class="entry-card-link" style="text-decoration: none; color: inherit;">
+      <div class="entry-card">
+        <div class="entry-meta">
+          <strong>{{ entry.author.displayName }}</strong>
+          <div class="entry-meta-right">
+            <span>{{ entry.visibility }}</span>
+            <span>{{ entry.published|date:"M d, Y" }}</span>
+          </div>
         </div>
+
+        <h3 class="entry-title">
+          {{ entry.title }}
+        </h3>
+
+        {% if entry.contentType == "image/png;base64" %}
+          <img
+            src="data:image/png;base64,{{ entry.content }}"
+            alt="{{ entry.title }}"
+            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
+          />
+        {% elif entry.contentType == "image/jpeg;base64" %}
+          <img
+            src="data:image/jpeg;base64,{{ entry.content }}"
+            alt="{{ entry.title }}"
+            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
+          />
+        {% else %}
+          <p class="entry-content">{{ entry.content }}</p>
+        {% endif %} 
       </div>
       <a href="{% url 'distribution:entry-detail' author_serial=entry.author.serial entry_serial=entry.serial %}">
         <h3 class="entry-title">{{ entry.title }}</h3>

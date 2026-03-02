@@ -1,7 +1,7 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
-from django.http import Http404
+from django.http import Http404,HttpResponseForbidden
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
@@ -13,11 +13,15 @@ from drf_spectacular.utils import extend_schema #this is so swagger can understa
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
-import requests
+import requests,base64
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
+<<<<<<< HEAD
 from django.http import Http404
 
+=======
+from django.contrib import messages
+>>>>>>> origin/Daniel-EntryUI
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -72,20 +76,43 @@ def profile_view(request, serial):
     public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
     print("FOUND ENTRIES:", public_entries.count())
 
+    is_owner = request.user.is_authenticated and profile_author.user == request.user
+
     context = {
         "profile_author": profile_author,
-        "entries": public_entries
+        "entries": public_entries,
+        "is_owner": is_owner,
     }
 
     return render(request, 'distribution/profile.html', context)
-
-
 
 
 #This decorator ensures that only logged in users can access the home page. If a user tries to access it without being logged in, they will be redirected to the login page.
 @login_required(login_url='/login/')
 def home_page(request):
     return render(request, 'distribution/home_page.html')
+
+@login_required(login_url='/login/')
+def profile_edit_view(request, serial):
+    author = get_object_or_404(Author, serial=serial)
+
+    if request.user != author.user:
+        return redirect("distribution:profile", serial=serial)
+
+    if request.method == "POST":
+        # text fields
+        author.displayName = request.POST.get("displayName", author.displayName).strip()
+        author.description = request.POST.get("description", author.description)
+        author.github = request.POST.get("github", author.github)
+
+        # file field
+        if "profileImage" in request.FILES:
+            author.profileImage = request.FILES["profileImage"]
+
+        author.save()
+        return redirect("distribution:profile", serial=serial)
+    
+    return redirect("distribution:profile", serial=serial)
 
 def entry_detail_page(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -449,7 +476,9 @@ def follower_api(request, author_serial, foreign_author_fqid):
 @extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for a specific author.")
 @api_view(["POST"])
 def create_entry(request,author_serial):
-
+    """
+    POST: Creates a new entry for the specified author
+    """
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
     author = get_object_or_404(Author,serial=author_serial)
@@ -492,7 +521,11 @@ def create_entry(request,author_serial):
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific author's entry.")
 @api_view(["GET", "PUT", "DELETE"])
 def entry_detail_crud(request, author_serial, entry_serial):
-
+    """
+    GET: Retrieve an Entry
+    PUT: Update an existing Entry
+    DELETE: Soft delete an Entry
+    """
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
@@ -558,6 +591,9 @@ def entry_detail_crud(request, author_serial, entry_serial):
 @extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get a list of all entries by a specific author.")
 @api_view(["GET"])
 def my_entries_api(request, author_serial):
+    """
+    Get: Retrieve all available non-deleted Entries belonging to the author
+    """
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication required"}, status=401)
 
@@ -790,17 +826,52 @@ def create_entry_view(request):
     current_author = get_object_or_404(Author, user=request.user)
 
     if request.method == 'POST':
-        form = EntryForm(request.POST)
+        form = EntryForm(request.POST, request.FILES)   
+        #added this to allow uploading images in entry
+        image_file = request.FILES.get("image")
+
         if form.is_valid():
+            ctype = form.cleaned_data["contentType"]
+            image = form.cleaned_data.get("image")
+
+            # IMAGE POSTS
+            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+
+                if not image:
+                    form.add_error("image", "Please upload an image.")
+                    return render(request, "distribution/create_entry.html", {"form": form})
+
+                # convert uploaded image to base64
+                raw_bytes = image.read()
+                b64 = base64.b64encode(raw_bytes).decode("utf-8")
+
+                Entry.objects.create(
+                    author=current_author,
+                    title=form.cleaned_data["title"],
+                    description=form.cleaned_data["description"],
+                    content=b64,
+                    contentType=ctype,
+                    visibility=form.cleaned_data["visibility"],
+                )
+
+                return redirect("distribution:stream")
+
+            # TEXT / MARKDOWN POSTS
+            content = (form.cleaned_data.get("content") or "").strip()
+            if not content:
+                form.add_error("content", "Content is required for non-image posts.")
+                return render(request, "distribution/create_entry.html", {"form": form})
+
             Entry.objects.create(
                 author=current_author,
-                title=form.cleaned_data['title'],
-                description=form.cleaned_data['description'],
-                content=form.cleaned_data['content'],
-                contentType=form.cleaned_data['contentType'],
-                visibility=form.cleaned_data['visibility'],
+                title=form.cleaned_data["title"],
+                description=form.cleaned_data["description"],
+                content=content,
+                contentType=ctype,
+                visibility=form.cleaned_data["visibility"],
             )
-            return redirect('distribution:stream')
+
+            return redirect("distribution:stream")
     else:
         form = EntryForm()
 
@@ -900,6 +971,85 @@ def edit_entry_view(request, author_serial, entry_serial):
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
+@login_required(login_url="/login/")
+def edit_entry_view(request, entry_serial):
+    current_author = get_object_or_404(Author, user=request.user)
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    if entry.author != current_author:
+        return HttpResponseForbidden("Not allowed")
+    if entry.visibility == Entry.Visibility.DELETED:
+        return HttpResponseForbidden("Cannot edit a deleted entry")
+
+    if request.method == "POST":
+        form = EntryForm(request.POST, request.FILES)
+        if form.is_valid():
+            ctype = form.cleaned_data["contentType"]
+
+            entry.title = form.cleaned_data["title"]
+            entry.description = form.cleaned_data["description"]
+            entry.visibility = form.cleaned_data["visibility"]
+            entry.contentType = ctype
+
+            # An Image
+            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                image = form.cleaned_data.get("image")
+
+                # If they uploaded a new image, replace it
+                if image:
+                    if image.size > 2 * 1024 * 1024:
+                        form.add_error("image", "Image too large (max 2MB).")
+                        return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+                    raw_bytes = image.read()
+                    entry.content = base64.b64encode(raw_bytes).decode("utf-8")
+                # If they didn't upload a new one,
+                # just keep the existing base64 content (do nothing)
+            
+            #Just text
+            else:
+                content = (form.cleaned_data.get("content") or "").strip()
+                if not content:
+                    form.add_error("content", "Content is required for non-image posts.")
+                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                entry.content = content
+
+            entry.save()
+            return redirect("distribution:entry-detail-page", author_serial=entry.author.serial, entry_serial=entry.serial)
+
+    else:
+        initial = {
+            "title": entry.title,
+            "description": entry.description,
+            "visibility": entry.visibility,
+            "contentType": entry.contentType,
+        }
+        # For image posts, don't prefill the textarea with base64
+        if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+            initial["content"] = ""
+        else:
+            initial["content"] = entry.content
+
+        form = EntryForm(initial=initial)
+
+    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+
+@login_required(login_url="/login/")
+def delete_entry_view(request, entry_serial):
+    current_author = get_object_or_404(Author, user=request.user)
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    # Only the entry author can delete
+    if entry.author != current_author:
+        return HttpResponseForbidden("Not allowed")
+
+    if request.method == "POST":
+        entry.visibility = Entry.Visibility.DELETED
+        entry.save(update_fields=["visibility"])
+        return redirect("distribution:stream")
+
+    return render(request, "distribution/delete_entry.html", {"entry": entry})
 
 @extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images (Admin only).")
 @extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")

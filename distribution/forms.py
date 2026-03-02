@@ -28,8 +28,17 @@ class AuthorRegistrationForm(UserCreationForm):
 class EntryForm(forms.Form):
     title = forms.CharField(max_length=255)
     description = forms.CharField(required=False)
-    content = forms.CharField(widget=forms.Textarea)
-    contentType = forms.ChoiceField(choices=Entry.ContentType.choices)
+    content = forms.CharField(widget=forms.Textarea, required=False)
+
+    contentType = forms.ChoiceField(choices=[
+        (Entry.ContentType.PLAIN, "text/plain"),
+        (Entry.ContentType.MARKDOWN, "text/markdown"),
+        (Entry.ContentType.PNG, "image/png;base64"),
+        (Entry.ContentType.JPEG, "image/jpeg;base64"),
+    ])
+
+    image = forms.ImageField(required=False)
+
     visibility = forms.ChoiceField(choices=[
         (Entry.Visibility.PUBLIC, 'Public'),
         (Entry.Visibility.UNLISTED, 'Unlisted'),

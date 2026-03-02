@@ -16,6 +16,7 @@ urlpatterns = [
     path('logout/', auth_views.LogoutView.as_view(next_page='/login/'), name='logout'),
 
     path('authors/<uuid:serial>/', views.profile_view, name='profile'), # For viewing an author's profile page
+    path('authors/<uuid:serial>/edit/', views.profile_edit_view, name='profile-edit'),
 
     path('', views.home_page, name='home'),
 
@@ -47,6 +48,9 @@ urlpatterns = [
     path('api/authors/<uuid:author_serial>/entries/', views.create_entry, name='author-entry-create'),
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_crud, name='author-entry-detail'),
     path("api/authors/<uuid:author_serial>/entries/mine/", views.my_entries_api, name="my-entries-api"),
+
+    path("entries/<uuid:entry_serial>/edit/", views.edit_entry_view, name="entry-edit"),
+    path("entries/<uuid:entry_serial>/delete/", views.delete_entry_view, name="entry-delete"),
 
     path('api/comments/', views.comment_list_api, name='comment-list-api'),
     path('api/comments/<uuid:serial>/', views.comment_detail_api, name='comment-detail-api'),

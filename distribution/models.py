@@ -21,6 +21,7 @@ class Author(models.Model):
 
     host = models.URLField(max_length=255)
     displayName = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
     github = models.URLField(blank=True, null=True)
     profileImage = models.ImageField(upload_to="profile_pics/", blank=True, null=True)
     web = models.URLField(max_length=500, blank=True, null=True)
