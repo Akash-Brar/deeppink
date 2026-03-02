@@ -70,12 +70,12 @@
       const linkEl = document.getElementById("shareLink");
 
       async function copyText(text) {
-        // Works on https or localhost
+
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(text);
           return;
         }
-        // Fallback
+
         const ta = document.createElement("textarea");
         ta.value = text;
         ta.style.position = "fixed";

@@ -605,10 +605,9 @@ class EntryShareLinkAPITests(APITestCase):
             "distribution:author-entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
         )
-        self.client.login(username="u1", password="pass12345")  # owner is authenticated
+        self.client.login(username="u1", password="pass12345")
         res = self.client.get(url)
 
-        
         self.assertIn(res.status_code, [status.HTTP_200_OK, status.HTTP_403_FORBIDDEN], res.data)
 
 

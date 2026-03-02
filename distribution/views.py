@@ -16,12 +16,11 @@ from .external_api import sync_github_activity
 import requests,base64
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
-<<<<<<< HEAD
 from django.http import Http404
 
-=======
 from django.contrib import messages
->>>>>>> origin/Daniel-EntryUI
+from django.db.models import Q
+from .forms import AuthorRegistrationForm, EntryForm
 
 ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PLAIN,
@@ -118,13 +117,11 @@ def entry_detail_page(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Visibility rules (match what your API is doing)
     if entry.visibility == Entry.Visibility.DELETED:
         raise Http404("Entry not found")
 
     if entry.visibility == Entry.Visibility.FRIENDS:
         if not request.user.is_authenticated:
-            # you can redirect to login if you prefer
             raise Http404("Entry not found")
 
         
@@ -539,6 +536,7 @@ def entry_detail_crud(request, author_serial, entry_serial):
         if entry.visibility == Entry.Visibility.FRIENDS:
             if not request.user.is_authenticated:
                 return Response({"detail": "Authentication required"}, status=401)
+
             return Response(EntrySerializer(entry, context={"request": request}).data, status=200)
 
         return Response({"detail": "Entry not found"}, status=404)
@@ -642,12 +640,10 @@ def comment_detail_api(request, serial):
     """Retrieve, update or delete a comment"""
     comment = get_object_or_404(Comment, serial=serial)
     
-    # GET is public for comments on visible entries
     if request.method == 'GET':
         serializer = CommentSerializer(comment)
         return Response(serializer.data)
     
-    # PUT/DELETE require authentication and ownership
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
     
@@ -672,10 +668,8 @@ def comment_detail_api(request, serial):
 def entry_comments_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
 
-    # Your Entry model uses FQID as PK, but also has serial UUID.
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Decide whether we should include likes.src for comment likes collections
     include_like_src = entry.visibility in ["PUBLIC", "UNLISTED"]
 
     if entry.visibility == "FRIENDS":
@@ -705,8 +699,8 @@ def entry_comments_api(request, author_serial, entry_serial):
 
         return Response({
             "type": "comments",
-            "web": entry.web,                 
-            "id": f"{entry.id}/comments",     
+            "web": entry.web,
+            "id": f"{entry.id}/comments",
             "page_number": page,
             "size": size,
             "count": count,
@@ -729,7 +723,7 @@ def entry_comments_api(request, author_serial, entry_serial):
         entry=entry,
         comment=comment_text,
         contentType=content_type,
-        web=entry.web,  
+        web=entry.web,
     )
 
     out = CommentSerializer(
