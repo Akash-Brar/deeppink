@@ -106,5 +106,174 @@
       })();
     </script>
   {% endif %}
-<section/>
+
+  <hr class="hr-light" />
+
+  <div class="interaction-bar">
+    {% if user.is_authenticated %}
+    <button id="likeBtn" class="btn btn-like">
+      ❤️ Like <span id="likeCount">(0)</span>
+    </button>
+    {% else %}
+    <button class="btn btn-like" disabled title="Login to like">
+      ❤️ Like <span id="likeCount">(0)</span>
+    </button>
+    {% endif %}
+  </div>
+
+  <div class="comments-section">
+    <h3>Comments (<span id="commentCount">0</span>)</h3>
+    
+    {% if user.is_authenticated %}
+    <form id="commentForm" class="comment-form">
+      <textarea id="commentContent" class="comment-textarea" rows="3" placeholder="Write a comment..." required></textarea>
+      <br>
+      <button type="submit" class="btn">Post Comment</button>
+      <span id="commentStatus" class="comment-status"></span>
+    </form>
+    <br>
+    {% else %}
+    <p class="comment-login-msg">You must be logged in to post a comment.</p>
+    {% endif %}
+    
+    <div id="commentsList" class="comments-list">
+      <!-- Comments will be injected here -->
+      <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const entryId = "{{ entry.id|escapejs }}";
+      const authorSerial = "{{ entry.author.serial|escapejs }}";
+      const entrySerial = "{{ entry.serial|escapejs }}";
+      
+      const likeBtn = document.getElementById("likeBtn");
+      const likeCountEl = document.getElementById("likeCount");
+      
+      const commentForm = document.getElementById("commentForm");
+      const commentContent = document.getElementById("commentContent");
+      const commentStatus = document.getElementById("commentStatus");
+      const commentsList = document.getElementById("commentsList");
+      const commentCountEl = document.getElementById("commentCount");
+      const noCommentsMsg = document.getElementById("noCommentsMsg");
+
+      const token = document.body.dataset.csrf_token;
+  
+      // Fetch likes and comments for initial laod and reloads
+      async function loadInteractions() {
+        try {
+          // Load Likes
+          const likesRes = await fetch(`/api/authors/${authorSerial}/entries/${entrySerial}/likes/?page=1&size=50`);
+          if (likesRes.ok) {
+            const likesData = await likesRes.json();
+            likeCountEl.textContent = `(${likesData.count || 0})`;
+          }
+
+          // Load Comments
+          const commentsRes = await fetch(`/api/authors/${authorSerial}/entries/${entrySerial}/comments/?page=1&size=50`);
+          if (commentsRes.ok) {
+            const commentsData = await commentsRes.json();
+            commentCountEl.textContent = commentsData.count || 0;
+            
+            if (commentsData.count > 0 && commentsData.src && commentsData.src.length > 0) {
+              noCommentsMsg.style.display = "none";
+              commentsList.innerHTML = "";
+              commentsData.src.forEach(c => {
+                 const commentDiv = document.createElement("div");
+                 commentDiv.className = "notification";
+                 const pDate = new Intl.DateTimeFormat('en-US', {
+                    month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: true
+                 }).format(new Date(c.published));
+                 
+                 commentDiv.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong>${c.author.displayName}</strong>
+                        <p class="timestamp" style="margin: 0; font-size: 0.8em;">${pDate}</p>
+                    </div>
+                    <p style="margin-top: 8px;">${c.comment}</p>
+                 `;
+                 commentsList.appendChild(commentDiv);
+              });
+            }
+          }
+        } catch(e) { console.error("Error loading interactions", e); }
+      }
+      
+      // Submit Like
+      if (likeBtn) {
+          likeBtn.addEventListener("click", async () => {
+             likeBtn.disabled = true;
+             try {
+               const payload = {
+                 type: "like",
+                 object_url: entryId
+               };
+               const res = await fetch(`/api/authors/${authorSerial}/inbox/`, {
+                 method: 'POST',
+                 headers: {
+                   'Content-Type': 'application/json',
+                   'X-CSRFToken': token
+                 },
+                 body: JSON.stringify(payload)
+               });
+               
+               if(res.ok) {
+                 likeCountEl.textContent = `(${parseInt(likeCountEl.textContent.replace(/[()]/g, '')) + 1})`;
+                 likeBtn.classList.add("btn-like-active");
+               }
+             } catch(e) { console.error("Like failed", e); }
+             finally { likeBtn.disabled = false; }
+          });
+      }
+      
+      // Submit Comment
+      if (commentForm) {
+          commentForm.addEventListener("submit", async (e) => {
+             e.preventDefault();
+             const text = commentContent.value.trim();
+             if(!text) return;
+             
+             const submitBtn = commentForm.querySelector("button[type=submit]");
+             submitBtn.disabled = true;
+             commentStatus.textContent = "Posting...";
+             
+             try {
+               const payload = {
+                 type: "comment",
+                 summary: text,
+                 object_url: entryId
+               };
+               
+               const res = await fetch(`/api/authors/${authorSerial}/inbox/`, {
+                 method: 'POST',
+                 headers: {
+                   'Content-Type': 'application/json',
+                   'X-CSRFToken': token
+                 },
+                 body: JSON.stringify(payload)
+               });
+               
+               if(res.ok) {
+                 commentContent.value = "";
+                 commentStatus.textContent = "Comment posted!";
+                 setTimeout(() => commentStatus.textContent = "", 2000);
+                 loadInteractions(); // Reload to show the new comment
+               } else {
+                 commentStatus.textContent = "Failed to post comment.";
+               }
+             } catch(e) {
+               console.error("Comment failed", e);
+               commentStatus.textContent = "Error posting comment.";
+             } finally {
+               submitBtn.disabled = false;
+             }
+          });
+      }
+      
+      // Initial load
+      loadInteractions();
+    })();
+  </script>
+</section>
 {% endblock %}
