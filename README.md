@@ -11,7 +11,7 @@ Make a distributed social network!
 ## Names:
 1) Ethan Carter
 2) Akash Brar
-3) Daniel Zhong
+3) Daniel Zhong, Creating, editing, and deleting entries everything about from the API to the UI.
 4) Layne Pitman
 5) Vatsal Jain
 
