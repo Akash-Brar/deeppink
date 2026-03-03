@@ -41,7 +41,6 @@ Make a distributed social network!
         - Created the main wrapper page and django blocks
     - style.css
         - Created the global props and scaffolding for UI styling
-    - 
 6) Vatsal Jain
 
 ## License
