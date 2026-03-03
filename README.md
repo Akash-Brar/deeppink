@@ -13,7 +13,36 @@ Make a distributed social network!
 2) Akash Brar
 3) Daniel Zhong
 4) Layne Pitman
-5) Vatsal Jain
+    - Follow(ing/ers)
+        - Accept/Reject UI
+        - API
+        - Friends checking and implementations
+    - Inbox
+        - UI
+        - API
+        - RemoteNode and Message models
+        - Handles all incoming node-to-node comms
+    - Notifications
+        - Model
+        - UI
+        - API
+    - Comments
+        - UI
+        - API
+    - Likes
+        - UI
+        - API
+    - Utils
+        - send: Sending messages to other nodes
+        - serialize/serializer/get_serializer: Interprets type to auto serialize and return data/serializer instance/serializer class respectively
+    - Git management
+        - To make sure that git was consistent I agreed to oversee merging and conflict management
+    - base.html
+        - Created the main wrapper page and django blocks
+    - style.css
+        - Created the global props and scaffolding for UI styling
+    - 
+6) Vatsal Jain
 
 ## License
 
