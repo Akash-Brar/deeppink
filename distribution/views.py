@@ -103,12 +103,19 @@ def profile_edit_view(request, serial):
         return redirect("distribution:profile", serial=serial)
 
     if request.method == "POST":
-        # text fields
         author.displayName = request.POST.get("displayName", author.displayName).strip()
         author.description = request.POST.get("description", author.description)
-        author.github = request.POST.get("github", author.github)
 
-        # file field
+        old_github = author.github
+        new_github = request.POST.get("github", "").strip()
+        if new_github == "":
+            author.github = None
+
+        if old_github != new_github:
+            # Deleting all entries by this author that have a github_id
+            Entry.objects.filter(author=author, github_id__isnull=False).delete()
+            author.github = new_github
+
         if "profileImage" in request.FILES:
             author.profileImage = request.FILES["profileImage"]
 

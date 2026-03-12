@@ -12,10 +12,22 @@
   {% for entry in entries %}
     <div class="entry-card">
       <div class="entry-meta">
-        <strong>{{ entry.author.displayName }}</strong>
+        
+        <strong>
+            <a href="{% url 'distribution:profile' entry.author.serial %}" style="text-decoration: none; color: var(--accent-color);">
+                {{ entry.author.displayName }}
+            </a>
+        </strong>
+        
         <span class="entry-meta-right">{{ entry.published|date:"M d, Y" }}</span>
       </div>
-      <h3 class="entry-title">{{ entry.title }}</h3>
+      
+      <h3 class="entry-title">
+        <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" style="text-decoration: none; color: inherit;">
+            {{ entry.title }}
+        </a>
+      </h3>
+
       {% if entry.contentType == "image/png;base64" %}
           <img
             src="data:image/png;base64,{{ entry.content }}"

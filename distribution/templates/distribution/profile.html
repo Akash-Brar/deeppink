@@ -9,7 +9,7 @@
     
     <section style="background-color: var(--bg-surface); padding: var(--space-6); border-radius: var(--border-radius-lg); border: var(--border-sm) solid var(--secondary-color); margin-bottom: var(--space-8); box-shadow: var(--shadow-md);">
         
-        <h2 style="margin-top: 0;">{{ profile_author.displayName }} Profile</h2>
+        <h2 style="margin-top: 0;">{{ profile_author.displayName }}'s Profile</h2>
 
         {% if profile_author.profileImage %}
             <div style="margin-top: var(--space-4);">
@@ -102,6 +102,16 @@
             cancel.addEventListener("click", () => setOpen(false));
             })();
         </script>
+        {% else %}
+        <hr style="margin: var(--space-6) 0; border: none; border-top: 1px solid var(--secondary-color);" />
+        <div style="display:flex; align-items:center; gap: var(--space-3);">
+                
+                <form method="POST" action="#">
+                    {% csrf_token %}
+                    <button type="submit" class="btn">Follow</button>
+                </form>
+
+            </div>
         {% endif %}
         
     </section>
@@ -113,7 +123,11 @@
             {% for entry in entries %}
             <li class="notification" style="margin-bottom: var(--space-4);">
                 
-                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">{{ entry.title }}</h4>
+                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">
+                    <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" style="text-decoration: none; color: inherit;">
+                        {{ entry.title }}
+                    </a>
+                </h4>
                 <p class="timestamp" style="margin-top: 0;">{{ entry.published|date:"M d, Y, h:i a" }}</p>
                 
                 {% if entry.description %}
