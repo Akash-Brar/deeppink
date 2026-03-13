@@ -77,9 +77,14 @@ def profile_view(request, serial):
     sync_github_activity(profile_author) # fetch latest github activity for this author and save as entries before rendering profile
 
     public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
-    print("FOUND ENTRIES:", public_entries.count())
 
     is_owner = request.user.is_authenticated and profile_author.user == request.user
+
+    for entry in public_entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
 
     context = {
         "profile_author": profile_author,
