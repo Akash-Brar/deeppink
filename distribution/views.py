@@ -1273,6 +1273,12 @@ def stream_view(request):
         Q(author=current_author)
     ).order_by('-published')
 
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
+
     return render(request, 'distribution/stream.html', {
         'entries': entries,
         'current_author': current_author
@@ -1284,6 +1290,12 @@ def explore_view(request):
     entries = Entry.objects.filter(
         visibility=Entry.Visibility.PUBLIC
     ).order_by('-published')
+
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
 
     return render(request, 'distribution/explore.html', {
         'entries': entries
@@ -1383,6 +1395,12 @@ def my_entries_view(request):
     ).exclude(
         visibility=Entry.Visibility.DELETED
     ).order_by('-published')
+
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
 
     return render(request, 'distribution/my_entries.html', {
         'entries': entries,

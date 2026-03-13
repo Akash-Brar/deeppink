@@ -40,7 +40,13 @@
             style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
           />
         {% else %}
-          <p class="entry-content">{{ entry.content }}</p>
+          {% if entry.contentType == "text/markdown" %}
+            <div class="entry-content" style="white-space: normal;">
+              {{ entry.rendered_content|safe }}
+            </div>
+          {% else %}
+            <p class="entry-content">{{ entry.content }}</p>
+          {% endif %}
         {% endif %} 
       </div>
     </div>
