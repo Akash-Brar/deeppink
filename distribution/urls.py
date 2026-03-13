@@ -32,6 +32,7 @@ urlpatterns = [
     # API endpoints
     path("api/images/", views.hosted_image_list_api, name="hosted-image-list-api"),
     path("api/images/<uuid:serial>/", views.hosted_image_detail_api, name="hosted-image-detail-api"),
+    path("api/images/<uuid:serial>/content/", views.hosted_image_content_api, name="hosted-image-content-api"),
 
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),

@@ -1,7 +1,7 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
-from django.http import Http404,HttpResponseForbidden
+from django.http import Http404,HttpResponseForbidden, HttpResponse
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
@@ -1539,12 +1539,23 @@ def delete_entry_view(request, author_serial, entry_serial):
 
     return render(request, "distribution/delete_entry.html", {"entry": entry})
 
+def _encode_uploaded_image(image_file):
+    content_type = getattr(image_file, "content_type", None)
+    if content_type not in {"image/png", "image/jpeg"}:
+        return None, None, "Only PNG and JPEG are allowed."
+
+    raw_bytes = image_file.read()
+    if not raw_bytes:
+        return None, None, "Uploaded image is empty."
+
+    encoded = base64.b64encode(raw_bytes).decode("utf-8")
+    return content_type, encoded, None
+
 @extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images (Admin only).")
 @extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
 def hosted_image_list_api(request):
-    # Node-admin only (staff)
     if not _require_staff(request):
         return Response({"error": "Admin only"}, status=403)
 
@@ -1552,7 +1563,6 @@ def hosted_image_list_api(request):
         qs = HostedImage.objects.order_by("-published")[:200]
         return Response(HostedImageSerializer(qs, many=True, context={"request": request}).data)
 
-    # POST (upload)
     author = get_object_or_404(Author, user=request.user)
 
     image_file = request.FILES.get("image")
@@ -1560,10 +1570,17 @@ def hosted_image_list_api(request):
         return Response({"image": ["This field is required."]}, status=400)
 
     alt = request.data.get("alt", "")
+    content_type, encoded, error = _encode_uploaded_image(image_file)
+    if error:
+        return Response({"image": [error]}, status=400)
 
-    hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+    hosted = HostedImage.objects.create(
+        uploader=author,
+        contentType=content_type,
+        content=encoded,
+        alt=alt,
+    )
     return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
-
 
 @extend_schema(methods=['GET'], responses=HostedImageSerializer, description="Retrieve details of a specific hosted image (Admin only).")
 @api_view(["GET"])
@@ -1573,6 +1590,17 @@ def hosted_image_detail_api(request, serial):
 
     hosted = get_object_or_404(HostedImage, serial=serial)
     return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+@api_view(["GET"])
+def hosted_image_content_api(request, serial):
+    hosted = get_object_or_404(HostedImage, serial=serial)
+
+    try:
+        image_bytes = base64.b64decode(hosted.content)
+    except Exception:
+        return Response({"error": "Stored image is invalid."}, status=500)
+
+    return HttpResponse(image_bytes, content_type=hosted.contentType)
 
 @login_required
 @user_passes_test(lambda u: u.is_staff)
@@ -1585,16 +1613,25 @@ def image_upload_page(request):
             return render(request, "distribution/image_upload.html", {"error": "Please choose an image."})
 
         author, _ = Author.objects.get_or_create(
-        user=request.user,
-        defaults={
-            "displayName": request.user.username,
-            "host": request.build_absolute_uri("/").rstrip("/"),
-         }
+            user=request.user,
+            defaults={
+                "displayName": request.user.username,
+                "host": request.build_absolute_uri("/").rstrip("/"),
+            }
         )
-        hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
 
-        # Build markdown snippet
-        img_url = request.build_absolute_uri(hosted.image.url)
+        content_type, encoded, error = _encode_uploaded_image(image_file)
+        if error:
+            return render(request, "distribution/image_upload.html", {"error": error})
+
+        hosted = HostedImage.objects.create(
+            uploader=author,
+            contentType=content_type,
+            content=encoded,
+            alt=alt,
+        )
+
+        img_url = request.build_absolute_uri(f"/api/images/{hosted.serial}/content/")
         md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
 
         return render(request, "distribution/image_upload.html", {"hosted": hosted, "markdown": md})

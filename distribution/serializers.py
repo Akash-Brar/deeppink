@@ -252,20 +252,26 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 class HostedImageSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
-    id = serializers.URLField(read_only=True)
-    uploader = AuthorSerializer(read_only=True)
-    url = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = HostedImage
-        fields = ["type", "id", "uploader", "alt", "published", "url"]
-        read_only_fields = ["type", "id", "uploader", "published", "url"]
+        fields = [
+            "type",
+            "id",
+            "serial",
+            "contentType",
+            "alt",
+            "published",
+            "image_url",
+        ]
+        read_only_fields = ["id", "serial", "published", "image_url"]
 
     def get_type(self, obj):
         return "image"
 
-    def get_url(self, obj):
+    def get_image_url(self, obj):
         request = self.context.get("request")
-        if obj.image and hasattr(obj.image, "url") and request:
-            return request.build_absolute_uri(obj.image.url)
-        return obj.image.url if obj.image else None
+        if request is None:
+            return f"{obj.id}/content/"
+        return request.build_absolute_uri(f"/api/images/{obj.serial}/content/")
