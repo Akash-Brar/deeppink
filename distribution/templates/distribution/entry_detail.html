@@ -55,7 +55,13 @@
           style="max-width: 100%; border-radius: 12px;"
         />
       {% else %}
-        {{ entry.content }}
+        {% if entry.contentType == "text/markdown" %}
+          <div class="markdown-body">
+            {{ rendered_content|safe }}
+          </div>
+        {% else %}
+          {{ entry.content }}
+        {% endif %}
       {% endif %}
     </div>
 

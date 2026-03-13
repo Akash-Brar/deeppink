@@ -18,7 +18,7 @@ import requests,base64
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 from django.http import Http404
-
+from commonmark import commonmark
 from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
@@ -134,12 +134,14 @@ def entry_detail_page(request, author_serial, entry_serial):
         if request_author != author and not friends(author, request_author):
             raise Http404("Entry not found")
 
-    # PUBLIC and UNLISTED: anyone can view
-    share_url = entry.id  
+    rendered_content = entry.content
+    if entry.contentType == "text/markdown":
+        rendered_content = commonmark(entry.content)
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
         "share_url": entry.web,
+        "rendered_content": rendered_content,
     })
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")
