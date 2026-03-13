@@ -22,7 +22,15 @@
         </div>
       </div>
       <h3 class="entry-title">{{ entry.title }}</h3>
-      <p class="entry-content">{{ entry.content }}</p>
+        {% if entry.contentType|slice:":5" == "image" %}
+          <img
+            src="data:{{ entry.contentType }},{{ entry.content }}"
+            alt="{{ entry.title }}"
+            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
+          />
+        {% else %}
+          <p class="entry-content">{{ entry.content }}</p>
+        {% endif %}
       <div class="entry-actions">
         <a href="{% url 'distribution:edit-entry' author_serial=entry.author.serial entry_serial=entry.serial %}" class="btn">Edit</a>
         <button class="btn btn-danger" onclick="showConfirm('{{ entry.title }}', '{% url 'distribution:delete-entry' author_serial=entry.author.serial entry_serial=entry.serial %}')">Delete</button>
