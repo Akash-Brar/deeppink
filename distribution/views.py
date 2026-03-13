@@ -139,7 +139,7 @@ def entry_detail_page(request, author_serial, entry_serial):
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
-        "share_url": entry.id,
+        "share_url": entry.web,
     })
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")

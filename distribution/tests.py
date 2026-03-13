@@ -477,8 +477,8 @@ class EntryShareLinkHTMLTests(TestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
 
-        # Share link should be the FQID (entry.id)
-        self.assertContains(res, self.entry_public.id)
+        # Share link should be the web (entry.web)
+        self.assertContains(res, self.entry_public.web)
 
         # The button + code element IDs your template uses
         self.assertContains(res, 'id="shareLink"')
