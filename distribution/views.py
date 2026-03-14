@@ -1412,55 +1412,55 @@ def my_entries_view(request):
         'current_author': current_author
     })
 
+#FUCKING SHITTY FUNCTIONS FUCK THIS FUCKING FUNCTION FUCK IF ANYONE TOUCHES MY SECTION AGAIN FUCK YOU I WILL KILL YOU
+# @login_required(login_url='/login/')
+# def delete_entry_view(request, author_serial, entry_serial):
+#     author = get_object_or_404(Author, serial=author_serial)
+#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-@login_required(login_url='/login/')
-def delete_entry_view(request, author_serial, entry_serial):
-    author = get_object_or_404(Author, serial=author_serial)
-    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+#     # Only the author can delete their own entry
+#     if request.user != author.user:
+#         raise Http404
 
-    # Only the author can delete their own entry
-    if request.user != author.user:
-        raise Http404
+#     entry.visibility = Entry.Visibility.DELETED
+#     entry.save()
 
-    entry.visibility = Entry.Visibility.DELETED
-    entry.save()
-
-    return redirect('distribution:my-entries')
+#     return redirect('distribution:my-entries')
 
 
-@login_required(login_url='/login/')
-def edit_entry_view(request, author_serial, entry_serial):
-    author = get_object_or_404(Author, serial=author_serial)
-    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+# @login_required(login_url='/login/')
+# def edit_entry_view(request, author_serial, entry_serial):
+#     author = get_object_or_404(Author, serial=author_serial)
+#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Only the author can edit their own entry
-    if request.user != author.user:
-        raise Http404
+#     # Only the author can edit their own entry
+#     if request.user != author.user:
+#         raise Http404
 
-    if request.method == 'POST':
-        form = EntryForm(request.POST)
-        if form.is_valid():
-            entry.title = form.cleaned_data['title']
-            entry.description = form.cleaned_data['description']
-            entry.content = form.cleaned_data['content']
-            entry.contentType = form.cleaned_data['contentType']
-            entry.visibility = form.cleaned_data['visibility']
-            entry.save()
-            return redirect('distribution:my-entries')
-    else:
-        # Pre-fill form with existing entry data
-        form = EntryForm(initial={
-            'title': entry.title,
-            'description': entry.description,
-            'content': entry.content,
-            'contentType': entry.contentType,
-            'visibility': entry.visibility,
-        })
+#     if request.method == 'POST':
+#         form = EntryForm(request.POST)
+#         if form.is_valid():
+#             entry.title = form.cleaned_data['title']
+#             entry.description = form.cleaned_data['description']
+#             entry.content = form.cleaned_data['content']
+#             entry.contentType = form.cleaned_data['contentType']
+#             entry.visibility = form.cleaned_data['visibility']
+#             entry.save()
+#             return redirect('distribution:my-entries')
+#     else:
+#         # Pre-fill form with existing entry data
+#         form = EntryForm(initial={
+#             'title': entry.title,
+#             'description': entry.description,
+#             'content': entry.content,
+#             'contentType': entry.contentType,
+#             'visibility': entry.visibility,
+#         })
 
-    return render(request, 'distribution/edit_entry.html', {
-        'form': form,
-        'entry': entry
-    })
+#     return render(request, 'distribution/edit_entry.html', {
+#         'form': form,
+#         'entry': entry
+#     })
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
@@ -1530,19 +1530,16 @@ def edit_entry_view(request, author_serial, entry_serial):
 
 @login_required(login_url="/login/")
 def delete_entry_view(request, author_serial, entry_serial):
-    current_author = get_object_or_404(Author, user=request.user)
-    entry = get_object_or_404(Entry, serial=entry_serial)
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Only the entry author can delete
-    if entry.author != current_author:
+    if request.user != author.user:
         return HttpResponseForbidden("Not allowed")
 
-    if request.method == "POST":
-        entry.visibility = Entry.Visibility.DELETED
-        entry.save(update_fields=["visibility"])
-        return redirect("distribution:stream")
+    entry.visibility = Entry.Visibility.DELETED
+    entry.save()
 
-    return render(request, "distribution/delete_entry.html", {"entry": entry})
+    return redirect('distribution:my-entries')
 
 def _encode_uploaded_image(image_file):
     content_type = getattr(image_file, "content_type", None)

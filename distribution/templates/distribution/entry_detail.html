@@ -9,8 +9,6 @@
   <h2>Entry Details</h2>
   {% if user.is_authenticated and entry.author.user == user and entry.visibility != "DELETED" %}
   <div class="entry-actions entry-actions-detail">
-    <a href="{% url 'distribution:entry-edit' entry.serial %}" class="btn" style="text-decoration: none;">Edit</a>
-    <a href="{% url 'distribution:entry-delete' entry.serial %}" class="btn btn-danger" style="text-decoration: none;">Delete</a>
   </div>
   {% endif %}
 </div>
