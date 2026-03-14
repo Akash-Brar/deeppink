@@ -9,8 +9,6 @@
   <h2>Entry Details</h2>
   {% if user.is_authenticated and entry.author.user == user and entry.visibility != "DELETED" %}
   <div class="entry-actions entry-actions-detail">
-    <a href="{% url 'distribution:entry-edit' entry.serial %}" class="btn" style="text-decoration: none;">Edit</a>
-    <a href="{% url 'distribution:entry-delete' entry.serial %}" class="btn btn-danger" style="text-decoration: none;">Delete</a>
   </div>
   {% endif %}
 </div>
@@ -55,14 +53,20 @@
           style="max-width: 100%; border-radius: 12px;"
         />
       {% else %}
-        {{ entry.content }}
+        {% if entry.contentType == "text/markdown" %}
+          <div class="markdown-body">
+            {{ rendered_content|safe }}
+          </div>
+        {% else %}
+          {{ entry.content }}
+        {% endif %}
       {% endif %}
     </div>
 
     <hr />
 
     <p>
-      Share link (FQID):<br />
+      Share link<br />
       <code id="shareLink" class="share-link-code">{{ share_url }}</code>
     </p>
 

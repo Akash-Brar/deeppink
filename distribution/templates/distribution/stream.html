@@ -8,7 +8,6 @@
 
 <div class="page-header">
   <h2>My Stream</h2>
-  <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
 </div>
 
 {% if entries %}
@@ -26,6 +25,32 @@
           <span>{{ entry.visibility }}</span>
           <span>{{ entry.published|date:"M d, Y" }}</span>
         </div>
+
+        <h3 class="entry-title">
+          {{ entry.title }}
+        </h3>
+
+        {% if entry.contentType == "image/png;base64" %}
+          <img
+            src="data:image/png;base64,{{ entry.content }}"
+            alt="{{ entry.title }}"
+            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
+          />
+        {% elif entry.contentType == "image/jpeg;base64" %}
+          <img
+            src="data:image/jpeg;base64,{{ entry.content }}"
+            alt="{{ entry.title }}"
+            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
+          />
+        {% else %}
+          {% if entry.contentType == "text/markdown" %}
+            <div class="entry-content" style="white-space: normal;">
+              {{ entry.rendered_content|safe }}
+            </div>
+          {% else %}
+            <p class="entry-content">{{ entry.content }}</p>
+          {% endif %}
+        {% endif %} 
       </div>
 
       <h3 class="entry-title">

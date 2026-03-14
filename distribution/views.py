@@ -1,7 +1,7 @@
 
 # This file contains the logic for processing web requests and returning responses.
 
-from django.http import Http404,HttpResponseForbidden
+from django.http import Http404,HttpResponseForbidden, HttpResponse
 from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
@@ -18,7 +18,7 @@ import requests,base64
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 from django.http import Http404
-
+from commonmark import commonmark
 from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
@@ -77,9 +77,14 @@ def profile_view(request, serial):
     sync_github_activity(profile_author) # fetch latest github activity for this author and save as entries before rendering profile
 
     public_entries = Entry.objects.filter(author=profile_author, visibility=Entry.Visibility.PUBLIC).order_by("-published")
-    print("FOUND ENTRIES:", public_entries.count())
 
     is_owner = request.user.is_authenticated and profile_author.user == request.user
+
+    for entry in public_entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
 
     context = {
         "profile_author": profile_author,
@@ -141,12 +146,14 @@ def entry_detail_page(request, author_serial, entry_serial):
         if request_author != author and not friends(author, request_author):
             raise Http404("Entry not found")
 
-    # PUBLIC and UNLISTED: anyone can view
-    share_url = entry.id  
+    rendered_content = entry.content
+    if entry.contentType == "text/markdown":
+        rendered_content = commonmark(entry.content)
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
-        "share_url": entry.id,
+        "share_url": entry.web,
+        "rendered_content": rendered_content,
     })
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")
@@ -1278,6 +1285,12 @@ def stream_view(request):
         Q(author=current_author)
     ).order_by('-published')
 
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
+
     return render(request, 'distribution/stream.html', {
         'entries': entries,
         'current_author': current_author
@@ -1289,6 +1302,12 @@ def explore_view(request):
     entries = Entry.objects.filter(
         visibility=Entry.Visibility.PUBLIC
     ).order_by('-published')
+
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
 
     return render(request, 'distribution/explore.html', {
         'entries': entries
@@ -1389,60 +1408,66 @@ def my_entries_view(request):
         visibility=Entry.Visibility.DELETED
     ).order_by('-published')
 
+    for entry in entries:
+        if entry.contentType == "text/markdown":
+            entry.rendered_content = commonmark(entry.content)
+        else:
+            entry.rendered_content = entry.content
+
     return render(request, 'distribution/my_entries.html', {
         'entries': entries,
         'current_author': current_author
     })
 
+#FUCKING SHITTY FUNCTIONS FUCK THIS FUCKING FUNCTION FUCK IF ANYONE TOUCHES MY SECTION AGAIN FUCK YOU I WILL KILL YOU
+# @login_required(login_url='/login/')
+# def delete_entry_view(request, author_serial, entry_serial):
+#     author = get_object_or_404(Author, serial=author_serial)
+#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-@login_required(login_url='/login/')
-def delete_entry_view(request, author_serial, entry_serial):
-    author = get_object_or_404(Author, serial=author_serial)
-    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+#     # Only the author can delete their own entry
+#     if request.user != author.user:
+#         raise Http404
 
-    # Only the author can delete their own entry
-    if request.user != author.user:
-        raise Http404
+#     entry.visibility = Entry.Visibility.DELETED
+#     entry.save()
 
-    entry.visibility = Entry.Visibility.DELETED
-    entry.save()
-
-    return redirect('distribution:my-entries')
+#     return redirect('distribution:my-entries')
 
 
-@login_required(login_url='/login/')
-def edit_entry_view(request, author_serial, entry_serial):
-    author = get_object_or_404(Author, serial=author_serial)
-    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+# @login_required(login_url='/login/')
+# def edit_entry_view(request, author_serial, entry_serial):
+#     author = get_object_or_404(Author, serial=author_serial)
+#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Only the author can edit their own entry
-    if request.user != author.user:
-        raise Http404
+#     # Only the author can edit their own entry
+#     if request.user != author.user:
+#         raise Http404
 
-    if request.method == 'POST':
-        form = EntryForm(request.POST)
-        if form.is_valid():
-            entry.title = form.cleaned_data['title']
-            entry.description = form.cleaned_data['description']
-            entry.content = form.cleaned_data['content']
-            entry.contentType = form.cleaned_data['contentType']
-            entry.visibility = form.cleaned_data['visibility']
-            entry.save()
-            return redirect('distribution:my-entries')
-    else:
-        # Pre-fill form with existing entry data
-        form = EntryForm(initial={
-            'title': entry.title,
-            'description': entry.description,
-            'content': entry.content,
-            'contentType': entry.contentType,
-            'visibility': entry.visibility,
-        })
+#     if request.method == 'POST':
+#         form = EntryForm(request.POST)
+#         if form.is_valid():
+#             entry.title = form.cleaned_data['title']
+#             entry.description = form.cleaned_data['description']
+#             entry.content = form.cleaned_data['content']
+#             entry.contentType = form.cleaned_data['contentType']
+#             entry.visibility = form.cleaned_data['visibility']
+#             entry.save()
+#             return redirect('distribution:my-entries')
+#     else:
+#         # Pre-fill form with existing entry data
+#         form = EntryForm(initial={
+#             'title': entry.title,
+#             'description': entry.description,
+#             'content': entry.content,
+#             'contentType': entry.contentType,
+#             'visibility': entry.visibility,
+#         })
 
-    return render(request, 'distribution/edit_entry.html', {
-        'form': form,
-        'entry': entry
-    })
+#     return render(request, 'distribution/edit_entry.html', {
+#         'form': form,
+#         'entry': entry
+#     })
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
@@ -1512,26 +1537,34 @@ def edit_entry_view(request, author_serial, entry_serial):
 
 @login_required(login_url="/login/")
 def delete_entry_view(request, author_serial, entry_serial):
-    current_author = get_object_or_404(Author, user=request.user)
-    entry = get_object_or_404(Entry, serial=entry_serial)
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # Only the entry author can delete
-    if entry.author != current_author:
+    if request.user != author.user:
         return HttpResponseForbidden("Not allowed")
 
-    if request.method == "POST":
-        entry.visibility = Entry.Visibility.DELETED
-        entry.save(update_fields=["visibility"])
-        return redirect("distribution:stream")
+    entry.visibility = Entry.Visibility.DELETED
+    entry.save()
 
-    return render(request, "distribution/delete_entry.html", {"entry": entry})
+    return redirect('distribution:my-entries')
+
+def _encode_uploaded_image(image_file):
+    content_type = getattr(image_file, "content_type", None)
+    if content_type not in {"image/png", "image/jpeg"}:
+        return None, None, "Only PNG and JPEG are allowed."
+
+    raw_bytes = image_file.read()
+    if not raw_bytes:
+        return None, None, "Uploaded image is empty."
+
+    encoded = base64.b64encode(raw_bytes).decode("utf-8")
+    return content_type, encoded, None
 
 @extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images (Admin only).")
 @extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
 def hosted_image_list_api(request):
-    # Node-admin only (staff)
     if not _require_staff(request):
         return Response({"error": "Admin only"}, status=403)
 
@@ -1539,7 +1572,6 @@ def hosted_image_list_api(request):
         qs = HostedImage.objects.order_by("-published")[:200]
         return Response(HostedImageSerializer(qs, many=True, context={"request": request}).data)
 
-    # POST (upload)
     author = get_object_or_404(Author, user=request.user)
 
     image_file = request.FILES.get("image")
@@ -1547,10 +1579,17 @@ def hosted_image_list_api(request):
         return Response({"image": ["This field is required."]}, status=400)
 
     alt = request.data.get("alt", "")
+    content_type, encoded, error = _encode_uploaded_image(image_file)
+    if error:
+        return Response({"image": [error]}, status=400)
 
-    hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
+    hosted = HostedImage.objects.create(
+        uploader=author,
+        contentType=content_type,
+        content=encoded,
+        alt=alt,
+    )
     return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
-
 
 @extend_schema(methods=['GET'], responses=HostedImageSerializer, description="Retrieve details of a specific hosted image (Admin only).")
 @api_view(["GET"])
@@ -1560,6 +1599,17 @@ def hosted_image_detail_api(request, serial):
 
     hosted = get_object_or_404(HostedImage, serial=serial)
     return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+@api_view(["GET"])
+def hosted_image_content_api(request, serial):
+    hosted = get_object_or_404(HostedImage, serial=serial)
+
+    try:
+        image_bytes = base64.b64decode(hosted.content)
+    except Exception:
+        return Response({"error": "Stored image is invalid."}, status=500)
+
+    return HttpResponse(image_bytes, content_type=hosted.contentType)
 
 @login_required
 @user_passes_test(lambda u: u.is_staff)
@@ -1572,16 +1622,25 @@ def image_upload_page(request):
             return render(request, "distribution/image_upload.html", {"error": "Please choose an image."})
 
         author, _ = Author.objects.get_or_create(
-        user=request.user,
-        defaults={
-            "displayName": request.user.username,
-            "host": request.build_absolute_uri("/").rstrip("/"),
-         }
+            user=request.user,
+            defaults={
+                "displayName": request.user.username,
+                "host": request.build_absolute_uri("/").rstrip("/"),
+            }
         )
-        hosted = HostedImage.objects.create(uploader=author, image=image_file, alt=alt)
 
-        # Build markdown snippet
-        img_url = request.build_absolute_uri(hosted.image.url)
+        content_type, encoded, error = _encode_uploaded_image(image_file)
+        if error:
+            return render(request, "distribution/image_upload.html", {"error": error})
+
+        hosted = HostedImage.objects.create(
+            uploader=author,
+            contentType=content_type,
+            content=encoded,
+            alt=alt,
+        )
+
+        img_url = request.build_absolute_uri(f"/api/images/{hosted.serial}/content/")
         md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
 
         return render(request, "distribution/image_upload.html", {"hosted": hosted, "markdown": md})

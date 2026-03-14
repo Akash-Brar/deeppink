@@ -1,3 +1,4 @@
+import base64
 import io
 import tempfile
 from django.test import override_settings, TestCase
@@ -477,8 +478,8 @@ class EntryShareLinkHTMLTests(TestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
 
-        # Share link should be the FQID (entry.id)
-        self.assertContains(res, self.entry_public.id)
+        # Share link should be the web (entry.web)
+        self.assertContains(res, self.entry_public.web)
 
         # The button + code element IDs your template uses
         self.assertContains(res, 'id="shareLink"')
@@ -643,17 +644,35 @@ class HostedImageAPITests(APITestCase):
     def test_admin_can_upload_image(self):
         self.client.login(username="admin", password="pass")
 
-        img = SimpleUploadedFile(
-            "test.png",
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00",
-            content_type="image/png",
+        img_buf = make_test_image_file(fmt="PNG")
+        upload = SimpleUploadedFile("test.png", img_buf.read(), content_type="image/png")
+
+        res = self.client.post("/api/images/", {"image": upload, "alt": "cat"}, format="multipart")
+        self.assertEqual(res.status_code, 201, res.data)
+
+        serial = res.data["serial"]
+        hosted = HostedImage.objects.get(serial=serial)
+
+        self.assertEqual(hosted.contentType, "image/png")
+        self.assertTrue(bool(hosted.content))
+        self.assertFalse("entry_images/" in hosted.content)
+    
+    def test_hosted_image_content_endpoint_returns_binary(self):
+        self.client.login(username="admin", password="pass")
+
+        img_buf = make_test_image_file(fmt="PNG")
+        raw = img_buf.read()
+        hosted = HostedImage.objects.create(
+            uploader=self.author,
+            contentType="image/png",
+            content=base64.b64encode(raw).decode("utf-8"),
+            alt="cat",
         )
 
-        res = self.client.post("/api/images/", {"image": img, "alt": "x"}, format="multipart")
-        self.assertEqual(res.status_code, 201, res.data)
-        self.assertIn("url", res.data)
-        self.assertTrue(res.data["url"].startswith("http://testserver/media/"))
+        res = self.client.get(f"/api/images/{hosted.serial}/content/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "image/png")
+        self.assertTrue(res.content.startswith(b"\x89PNG"))
 
     def test_non_admin_forbidden(self):
         u2 = User.objects.create_user(username="u2", password="pass")

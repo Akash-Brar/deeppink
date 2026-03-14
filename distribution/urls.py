@@ -32,6 +32,7 @@ urlpatterns = [
     # API endpoints
     path("api/images/", views.hosted_image_list_api, name="hosted-image-list-api"),
     path("api/images/<uuid:serial>/", views.hosted_image_detail_api, name="hosted-image-detail-api"),
+    path("api/images/<uuid:serial>/content/", views.hosted_image_content_api, name="hosted-image-content-api"),
 
     path('api/authors/', views.author_list_api, name='author-list-api'),
     path('api/authors/<uuid:serial>/', views.author_detail_api, name='author-detail-api'),
@@ -51,9 +52,6 @@ urlpatterns = [
     path('api/authors/<uuid:author_serial>/entries/', views.create_entry, name='author-entry-create'),
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_crud, name='author-entry-detail'),
     path("api/authors/<uuid:author_serial>/entries/mine/", views.my_entries_api, name="my-entries-api"),
-
-    path("entries/<uuid:entry_serial>/edit/", views.edit_entry_view, name="entry-edit"),
-    path("entries/<uuid:entry_serial>/delete/", views.delete_entry_view, name="entry-delete"),
 
     path('api/comments/', views.comment_list_api, name='comment-list-api'),
     path('api/comments/<uuid:serial>/', views.comment_detail_api, name='comment-detail-api'),

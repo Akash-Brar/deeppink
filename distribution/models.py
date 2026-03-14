@@ -195,16 +195,20 @@ class HostedImage(models.Model):
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
 
     uploader = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="hosted_images")
-    image = models.ImageField(upload_to="entry_images/")
+    contentType = models.CharField(max_length=100, null=True, blank=True)
+    content = models.TextField(null=True, blank=True)
     alt = models.CharField(max_length=200, blank=True)
     published = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):
         if not self.id:
-            # e.g. http://host/api/images/<uuid>
             clean_host = self.uploader.host.rstrip("/")
             self.id = f"{clean_host}/api/images/{self.serial}"
         super().save(*args, **kwargs)
+
+    @property
+    def data_url(self):
+        return f"data:{self.contentType};base64,{self.content}"
 
     def __str__(self):
         return f"HostedImage {self.serial}"
