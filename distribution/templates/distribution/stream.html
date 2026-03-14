@@ -21,16 +21,16 @@
             </a>
         </strong>
         
-        <div class="entry-meta-right">
-          <span>{{ entry.visibility }}</span>
-          <span>{{ entry.published|date:"M d, Y" }}</span>
-        </div>
+        <span class="entry-meta-right">{{ entry.published|date:"M d, Y" }}</span>
+      </div>
+      
+      <h3 class="entry-title">
+        <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" style="text-decoration: none; color: inherit;">
+            {{ entry.title }}
+        </a>
+      </h3>
 
-        <h3 class="entry-title">
-          {{ entry.title }}
-        </h3>
-
-        {% if entry.contentType == "image/png;base64" %}
+      {% if entry.contentType == "image/png;base64" %}
           <img
             src="data:image/png;base64,{{ entry.content }}"
             alt="{{ entry.title }}"
@@ -51,29 +51,6 @@
             <p class="entry-content">{{ entry.content }}</p>
           {% endif %}
         {% endif %} 
-      </div>
-
-      <h3 class="entry-title">
-        <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" style="text-decoration: none; color: inherit;">
-            {{ entry.title }}
-        </a>
-      </h3>
-
-      {% if entry.contentType == "image/png;base64" %}
-        <img
-          src="data:image/png;base64,{{ entry.content }}"
-          alt="{{ entry.title }}"
-          style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-        />
-      {% elif entry.contentType == "image/jpeg;base64" %}
-        <img
-          src="data:image/jpeg;base64,{{ entry.content }}"
-          alt="{{ entry.title }}"
-          style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-        />
-      {% else %}
-        <p class="entry-content">{{ entry.content }}</p>
-      {% endif %} 
     </div>
   {% endfor %}
 {% else %}
