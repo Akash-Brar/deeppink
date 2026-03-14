@@ -49,6 +49,11 @@ urlpatterns = [
     path('api/entries/', views.entry_list_api, name='entry-list-api'),
     path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),
 
+    # For checking if a user has already liked an object without grabbing all their likes or searching through the likes
+    # Must be authenticated because otherwise how would you have liked it??
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/likes/<uuid:actor_serial>', views.entry_like_check_api, name='entry-like-check-api'),
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/<uuid:actor_serial>', views.comment_like_check_api, name='comment-like-check-api'),
+
     path('api/authors/<uuid:author_serial>/entries/', views.create_entry, name='author-entry-create'),
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_crud, name='author-entry-detail'),
     path("api/authors/<uuid:author_serial>/entries/mine/", views.my_entries_api, name="my-entries-api"),
