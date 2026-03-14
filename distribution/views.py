@@ -150,10 +150,13 @@ def entry_detail_page(request, author_serial, entry_serial):
     if entry.contentType == "text/markdown":
         rendered_content = commonmark(entry.content)
 
+    author_url = author.web
+
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
         "share_url": entry.web,
         "rendered_content": rendered_content,
+        "author_url": author_url
     })
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")
@@ -275,6 +278,17 @@ def entry_list_api(request):
         return Response(serializer.data, status=201)
     return Response(serializer.errors, status=400)
 
+@extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a post. 200=No, 204=Yes, 404=No Entry")
+@api_view(['GET'])
+@parser_classes([IsAuthenticated])
+def entry_like_check_api(request, author_serial, entry_serial, actor_serial):
+    author = request.user.author
+    entry = get_object_or_404(Entry, serial=entry_serial)
+
+    doesLikeExist = Like.objects.filter(object_url=entry.id, author=author).exists()
+
+    return Response(status=204 if doesLikeExist else 200)
+
 
 @extend_schema(methods=['GET'], responses=EntrySerializer, description="Retrieve a specific entry.")
 @extend_schema(methods=['PUT'], request=EntrySerializer, responses=EntrySerializer, description="Update an existing entry.")
@@ -323,10 +337,9 @@ def entry_detail_api(request, serial):
         return Response(status=204)
 
 @extend_schema(methods=['GET'], responses=NotificationSerializer(many=True), description="Get all notifications in the author's inbox.")
-@extend_schema(methods=['PUT'], responses={201: NotificationSerializer}, description="Send a Follow, Like, Post, or Comment to the inbox.")
+@extend_schema(methods=['POST'], responses={201: NotificationSerializer}, description="Send a Follow, Like, Post, or Comment to the inbox.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Clear the inbox.")
-
-@api_view(['PUT', 'GET', 'POST'])
+@api_view(['POST', 'GET', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def inbox_api(request, recipient_serial):
     """
@@ -386,6 +399,10 @@ def inbox_api(request, recipient_serial):
                     object_url = pop_and_validate(data, 'object_url')
                 except MissingFieldError as e:
                     return Response({'error': str(e)}, status=400)
+
+                # Stop duplicate likes
+                likeExists = Like.objects.filter(author=author, object_url=object_url).exists()
+                if likeExists: return Response(status=409)
 
                 content = Like.objects.create(
                     author = author,
@@ -950,6 +967,18 @@ def comment_list_api(request):
             serializer.save(author=author)
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
+
+@extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a comment. 200=No, 204=Yes, 404=No Entry")
+@api_view(['GET'])
+@parser_classes([IsAuthenticated])
+def comment_like_check_api(request, _, comment_serial, __):
+    actor = request.user.author
+    comment = get_object_or_404(Comment, serial=comment_serial)
+
+    doesLikeExist = Like.objects.filter(object_url=comment.id, author=actor).exists()
+
+    return Response(status=204 if doesLikeExist else 200)
+
 
 
 @extend_schema(methods=['GET'], responses=CommentSerializer, description="Retrieve a specific comment.")

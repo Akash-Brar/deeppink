@@ -1,11 +1,15 @@
 {% load static %}
+
 <!doctype html>
 <html>
   <head>
-    <link rel="stylesheet" href="{% static 'distribution/style.css' %}">
+    <link rel="stylesheet" href="{% static 'distribution/css/style.css' %}">
+    <script src="{% static 'distribution/js/components.js' %}" defer></script>
     {% block head %} {% endblock %}
   </head>
-  <body data-csrf_token="{{ csrf_token }}">
+  <body data-csrf_token="{{ csrf_token }}" data-serial="{{ request.user.author.serial }}">
+    <!-- Gives the canvas for toast to do it's thing -->
+    <div id="toast-container"></div>
     <nav class="navbar">
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
