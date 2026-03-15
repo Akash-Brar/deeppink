@@ -9,7 +9,16 @@
     
     <section style="background-color: var(--bg-surface); padding: var(--space-6); border-radius: var(--border-radius-lg); border: var(--border-sm) solid var(--secondary-color); margin-bottom: var(--space-8); box-shadow: var(--shadow-md);">
         
-        <h2 style="margin-top: 0;">{{ profile_author.displayName }}'s Profile</h2>
+        <div style="display:flex; flex-direction:row;">
+            <h2 style="margin-top: 0; margin-bottom: 0; flex-grow: 1;">{{ profile_author.displayName }}'s Profile</h2>
+            {% if not is_owner %}<follow-button data-foreign_author_id="{{ profile_author.id }}" data-foreign_author_serial="{{ profile_author.serial }}" data-status="{{ status }}"></follow-button>
+            {% else %}
+            <form action="{% url 'distribution:logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit">Log Out</button>
+            </form>
+            {% endif %}
+        </div>
 
         {% if profile_author.profileImage %}
             <div style="margin-top: var(--space-4);">
@@ -28,7 +37,7 @@
         {% endif %}
         
         {% if profile_author.github %}
-            <p><strong>GitHub:</strong> <a href="{{ profile_author.github }}" target="_blank" style="color: var(--accent-color);">{{ profile_author.github }}</a></p>
+            <a href="{{ profile_author.github }}" target="_blank" class="btn" style="text-decoration:none;">GitHub</a>
         {% endif %}
 
         {% if is_owner %}
@@ -102,16 +111,6 @@
             cancel.addEventListener("click", () => setOpen(false));
             })();
         </script>
-        {% else %}
-        <hr style="margin: var(--space-6) 0; border: none; border-top: 1px solid var(--secondary-color);" />
-        <div style="display:flex; align-items:center; gap: var(--space-3);">
-                
-                <form method="POST" action="#">
-                    {% csrf_token %}
-                    <button type="submit" class="btn">Follow</button>
-                </form>
-
-            </div>
         {% endif %}
         
     </section>

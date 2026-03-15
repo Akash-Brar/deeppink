@@ -4,10 +4,17 @@
 <html>
   <head>
     <link rel="stylesheet" href="{% static 'distribution/css/style.css' %}">
-    <script src="{% static 'distribution/js/components.js' %}" defer></script>
+    <script type="module" src="{% static 'distribution/js/components.js' %}"></script>
     {% block head %} {% endblock %}
   </head>
-  <body data-csrf_token="{{ csrf_token }}" data-serial="{{ request.user.author.serial }}">
+  <!-- Embedding some info so that we always have access to things we use alot -->
+  <body 
+    data-csrf_token="{{ csrf_token }}"
+    data-serial="{{ request.user.author.serial }}"
+  >
+
+  {{ author_data|json_script:"author_data" }}
+
     <!-- Gives the canvas for toast to do it's thing -->
     <div id="toast-container"></div>
     <nav class="navbar">
@@ -16,7 +23,6 @@
         <a href="{% url 'distribution:home' %}">Home</a>
         <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:stream' %}">Stream</a>
-        <a href="{% url 'distribution:explore' %}">Explore</a>  
         <a href="{% url 'distribution:my-entries' %}">My Entries</a>
         {% if user.is_authenticated %}
             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>

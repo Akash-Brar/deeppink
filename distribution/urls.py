@@ -18,7 +18,7 @@ urlpatterns = [
     path('authors/<uuid:serial>/', views.profile_view, name='profile'), # For viewing an author's profile page
     path('authors/<uuid:serial>/edit/', views.profile_edit_view, name='profile-edit'),
 
-    path('', views.home_page, name='home'),
+    path('', views.stream_view, name='home'),
 
     path("authors/<uuid:author_serial>/entries/<uuid:entry_serial>/", views.entry_detail_page, name="entry-detail-page"),
 
@@ -45,6 +45,7 @@ urlpatterns = [
     path('api/authors/<uuid:author_serial>/following/', views.following_list_api, name='following-list-api'),
     path('api/authors/<uuid:author_serial>/following/<path:foreign_author_fqid>', views.following_api, name='following-api'),
     path('api/authors/<uuid:author_serial>/follow_requests/', views.follow_request_list_api, name='follow-request-list-api'),
+    path('api/authors/<uuid:author_serial>/follow_requests/<path:foreign_author_fqid>', views.outbound_follow_request_api, name='outbound-follow-request-api'),
 
     path('api/entries/', views.entry_list_api, name='entry-list-api'),
     path('api/entries/<uuid:serial>/', views.entry_detail_api, name='entry-detail-api'),

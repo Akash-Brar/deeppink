@@ -49,3 +49,14 @@ def friends(author_a: Author, author_b: Author) -> bool:
     afb = author_b in author_a.followers.all()
     bfa = author_a in author_b.followers.all()
     return afb and bfa
+
+def following(author_a: Author, author_b: Author) -> bool:
+    return author_a in author_b.followers.all()
+
+def status(author_a: Author, author_b: Author) -> str:
+    is_friend = friends(author_a, author_b)
+    is_following = following(author_a, author_b)
+    is_followed = following(author_b, author_a)
+    made_request = FollowRequest.objects.filter(actor=author_a, object=author_b).exists()
+    has_request = FollowRequest.objects.filter(actor=author_b, object=author_a).exists()
+    return "Friends" if is_friend else "HANDLE" if has_request else "Unfollow" if is_following else "Unsend Request" if made_request else "Follow Back" if is_followed else "Follow"

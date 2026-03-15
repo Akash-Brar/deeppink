@@ -136,6 +136,7 @@ button,
     font-family: var(--font-sans);
     cursor: pointer;
     box-shadow: var(--shadow-sm);
+    display: inline-block;
 
     /* Smooth transitions for all states */
     transition: all var(--transition-normal);
@@ -187,8 +188,8 @@ button:disabled,
 .heart-icon {
     height: var(--icon-size-lg);
     width: var(--icon-size-lg);
-    color: var(--bg-surface-hover); /* When they haven't liked yet */
-    fill: var(--bg-surface-hover);
+    color: #4e4e4e; /* When they haven't liked yet */
+    fill: var(--bg-surface-hover);/* When they haven't liked yet */
     transition: var(--transition-fast);
 }
 
@@ -219,10 +220,11 @@ ul {
     background-color: var(--bg-surface);
     border: var(--border-sm) solid var(--secondary-hover);
     border-radius: var(--border-radius-md);
-    padding-bottom: var(--space-4);padding-left: var(--space-4);padding-right: var(--space-4);
-    padding-top: var(--space-3);
+    padding-bottom: var(--space-2);padding-left: var(--space-4);padding-right: var(--space-4);
+    padding-top: var(--space-2);
     margin-top: var(--space-2);
     margin-bottom: var(--space-2);
+    gap: var(--space-2);
 }
 
 .notification:hover {
@@ -230,6 +232,14 @@ ul {
     transform: translateY(calc(var(--border-md) * -1));
     border-bottom: var(--border-md) solid var(--secondary-color);
     border-left: var(--border-md) solid var(--secondary-color);
+}
+
+.notification .notification-title {
+    margin-top: var(--space-2);
+    margin-bottom: var(--space-2);
+    font-size: 1.5em;
+    font-weight: var(--font-bold);
+    color: var(--secondary-color);
 }
 
 .notification .timestamp {
@@ -339,6 +349,7 @@ ul {
     background-color: var(--bg-surface-hover);
     transform: translateY(calc(var(--border-md) * -1));
     border-bottom: var(--border-md) solid var(--secondary-color);
+    cursor:default;
 }
 
 .entry-title-space {
@@ -360,7 +371,7 @@ ul {
 
 .author-name {
     text-decoration: none;
-    color: inherit;
+    color: var(--secondary-color);
     font-weight: var(--font-bold);
 }
 
@@ -597,4 +608,11 @@ ul {
 .toast-msg.show {
     opacity: 1;
     transform: translateY(0);
+}
+
+/* ==== Follow Button ==== */
+
+.follow-button.following {
+    background-color: var(--text-muted);
+    color: black;
 }

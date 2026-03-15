@@ -1,3 +1,5 @@
+import { showToast } from './utils.js';
+
 class AuthorName extends HTMLElement {
     connectedCallback() {
         // Requires passing the author url and name
@@ -11,35 +13,127 @@ class AuthorName extends HTMLElement {
     }
 }
 
+
 class FollowButton extends HTMLElement {
     connectedCallback() {
-        // Requires passing csrf-token and serial of the person to follow
-        const serial = this.dataset.url;
-        const token = this.dataset.csrf_token;
+        let status = this.dataset.status;
+        // Requires passing serial, id, and relationship status of the person to interact with
+        const foreign_author_id = this.dataset.foreign_author_id;
+        const foreign_author_serial = this.dataset.foreign_author_serial;
+        const author_serial = document.body.dataset.serial;
+        const token = document.body.dataset.csrf_token;
+        const author_data = JSON.parse(document.getElementById("author_data").textContent);
 
-        const onFollowClick = async function () {
-            const payload = {
-                 type: "follow"
-               };
-            const res = await fetch(`/api/authors/${serial}}/inbox/`, {
+        // Re-renders the component with the new status after an action
+        const setStatus = (newStatus) => {
+            status = newStatus;
+            this.dataset.status = newStatus;
+            this.render();
+        };
+
+        // Handlers for all the different types of actions
+        const onFollow = async () => {
+            const res = await fetch(`/api/authors/${foreign_author_serial}/inbox/`, {
                 method: 'POST',
-                headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': token
-                },
-                body: JSON.stringify(payload)
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
+                body: JSON.stringify({ type: "follow" })
             });
+            if (res.ok) setStatus('Unsend Request');
+            else console.error(`Error sending follow request to ${foreign_author_id}. Status: ${res.status}`);
+        };
 
-        }
+        const onUnfollow = async () => {
+            const res = await fetch(`/api/authors/${author_serial}/following/${encodeURIComponent(foreign_author_id)}`, {
+                method: 'DELETE',
+                headers: { 'X-CSRFToken': token }
+            });
+            if (res.ok) setStatus('Follow');
+            else console.error(`Error unfollowing ${foreign_author_id}. Status: ${res.status}`);
+        };
 
-        this.innerHTML = `
-               <a class='btn' id='follow-button''>Follow</a>
-        `;
+        const onUnsendRequest = async () => {
+            // Delete an outbound follow request
+            const res = await fetch(`/api/authors/${author_serial}/follow_requests/${encodeURIComponent(foreign_author_id)}`, {
+                method: 'DELETE',
+                headers: { 'X-CSRFToken': token }
+            });
+            if (res.ok) {
+                // They may still be following us even after we cancel our request
+                const theyFollowUs = await checkIfTheyFollowUs();
+                setStatus(theyFollowUs ? 'Follow Back' : 'Follow');
+            } else {
+                console.error(`Error unsending follow request to ${foreign_author_id}. Status: ${res.status}`);
+            }
+        };
 
-        const button = this.querySelector('a');
-        button.addEventListener('click', onFollowClick)
+        // Helper to check if we are currently following the profile author person
+        const checkIfFollowing = async () => {
+            const res = await fetch(`/api/authors/${author_serial}/following/${encodeURIComponent(foreign_author_id)}`);
+            return res.ok; // 200 = following, 404 = not following
+        };
+
+        // Helper to check if  the profile author person is currently following us
+        const checkIfTheyFollowUs = async () => {
+            const res = await fetch(`/api/authors/${foreign_author_serial}/following/${encodeURIComponent(author_data.id)}`);
+            return res.ok; // 200 = they follow us, 404 = they don't
+        };
+
+        const onAccept = async () => {
+            const res = await fetch(`/api/authors/${author_serial}/followers/${encodeURIComponent(foreign_author_id)}`, {
+                method: 'PUT',
+                headers: { 'X-CSRFToken': token }
+            });
+            if (res.ok) {
+                const weFollowThem = await checkIfFollowing();
+                setStatus(weFollowThem ? 'Friends' : 'Follow Back');
+            } else {
+                console.error(`Error accepting follow request from ${foreign_author_id}. Status: ${res.status}`);
+            }
+        };
+
+        const onDeny = async () => {
+            const res = await fetch(`/api/authors/${author_serial}/followers/${encodeURIComponent(foreign_author_id)}`, {
+                method: 'DELETE',
+                headers: { 'X-CSRFToken': token }
+            });
+            if (res.ok) {
+                const weFollowThem = await checkIfFollowing();
+                setStatus(weFollowThem ? 'Unfollow' : 'Follow');
+            } else {
+                console.error(`Error denying follow request from ${foreign_author_id}. Status: ${res.status}`);
+            }
+        };
+
+        this.render = () => {
+            if (status === 'HANDLE') {
+                // The profile author person requested to follow us so we show the accept or deny buttons
+                this.innerHTML = `
+                    <div style="display: flex; gap: var(--space-2); align-items: center;">
+                        <button class="btn accept-btn">Accept</button>
+                        <button class="btn btn-muted deny-btn">Deny</button>
+                    </div>
+                `;
+                this.querySelector('.accept-btn').addEventListener('click', onAccept);
+                this.querySelector('.deny-btn').addEventListener('click', onDeny);
+            } else if (status === 'Friends') {
+                this.innerHTML = `<button class="btn follow-button btn-muted" disabled>Friends ✓</button>`;
+            } else {
+                const label = status || 'Follow';
+                this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' ? ' btn-muted' : ''}">${label}</button>`;
+                const handler = {
+                    'Follow': onFollow,
+                    'Follow Back': onFollow,
+                    'Unfollow': onUnfollow,
+                    'Unsend Request': onUnsendRequest,
+                }[status] ?? onFollow;
+                this.querySelector('.follow-button').addEventListener('click', handler);
+            }
+        };
+
+        this.render();
     }
 }
+
 
 class LikeButton extends HTMLElement {
     // Requires passing csrf-token and object url
@@ -215,23 +309,27 @@ class CommentSection extends HTMLElement {
         const authenticated = this.dataset.authenticated;
 
         this.innerHTML = `
-            <h3>Comments (<span id="commentCount">0</span>)</h3>
-            <form id="commentForm" class="comment-form">
-            <textarea id="commentContent" class="comment-textarea" rows="3" placeholder="Write a comment..." required></textarea>
-            <br>
-            <button type="submit" class="btn">Post Comment</button>
-            <span id="commentStatus" class="comment-status"></span>
-            </form>
-            <br>
-            ${
-                authenticated ?
-                `<div id="commentsList" class="comments-list">
-                    <!-- Comments will be injected here -->
-                    <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
-                </div>`
-                :
-                `<p class="comment-login-msg">You must be logged in to post a comment.</p>`  
-            }
+            <div style="display: flex; justify-content: center; margin: var(--space-4) 0;">
+                <button id="toggleCommentsBtn" class="btn btn-muted">Show Comments</button>
+            </div>
+            <div id="commentsArea" style="display: none;">
+                <h3><span id="commentCount">0</span> Comments</h3>
+                <form id="commentForm" class="comment-form">
+                <textarea id="commentContent" class="comment-textarea" rows="3" placeholder="Write a comment..." required></textarea>
+                <br>
+                <button type="submit" class="btn">Post Comment</button>
+                </form>
+                <br>
+                ${
+                    authenticated === 'True' ?
+                    `<div id="commentsList" class="comments-list">
+                        <!-- Comments will be injected here -->
+                        <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
+                    </div>`
+                    :
+                    `<p class="comment-login-msg">You must be logged in to post a comment.</p>`  
+                }
+            </div>
         `;
 
         const commentsList = this.querySelector("#commentsList");
@@ -240,6 +338,21 @@ class CommentSection extends HTMLElement {
         const commentForm = this.querySelector("#commentForm");
         const commentContent = this.querySelector("#commentContent");
         const commentStatus = this.querySelector("#commentStatus");
+
+        const toggleBtn = this.querySelector("#toggleCommentsBtn");
+        const commentsArea = this.querySelector("#commentsArea");
+
+        let commentsVisible = false;
+        toggleBtn.addEventListener('click', () => {
+            commentsVisible = !commentsVisible;
+            if (commentsVisible) {
+                commentsArea.style.display = 'block';
+                toggleBtn.textContent = 'Hide Comments';
+            } else {
+                commentsArea.style.display = 'none';
+                toggleBtn.textContent = 'Show Comments';
+            }
+        });
         
         const token = document.body.dataset.csrf_token;
         const authorSerial = this.dataset.author_serial;
@@ -306,13 +419,14 @@ class CommentSection extends HTMLElement {
                         body: JSON.stringify(payload)
                     });
                     
+                    commentStatus.textContent = "";
                     if(res.ok) {
                         commentContent.value = "";
-                        commentStatus.textContent = "Comment posted!";
+                        showToast("Comment Posted!", 2000);
                         setTimeout(() => commentStatus.textContent = "", 2000);
                         loadInteractions(); // Reload to show the new comment
                     } else {
-                        commentStatus.textContent = "Failed to post comment.";
+                        showToast("Failed to post comment.");
                     }
                 } catch(e) {
                     console.error("Comment failed", e);

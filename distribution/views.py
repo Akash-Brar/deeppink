@@ -23,7 +23,7 @@ from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 
-from .utils import serialize, serializer, send, friends
+from .utils import serialize, serializer, send, friends, status
 from urllib.parse import unquote
 
 ALLOWED_CONTENT_TYPES = [
@@ -90,6 +90,7 @@ def profile_view(request, serial):
         "profile_author": profile_author,
         "entries": public_entries,
         "is_owner": is_owner,
+        "status": status(request.user.author, profile_author),
     }
 
     return render(request, 'distribution/profile.html', context)
@@ -337,7 +338,7 @@ def entry_detail_api(request, serial):
         return Response(status=204)
 
 @extend_schema(methods=['GET'], responses=NotificationSerializer(many=True), description="Get all notifications in the author's inbox.")
-@extend_schema(methods=['POST'], responses={201: NotificationSerializer}, description="Send a Follow, Like, Post, or Comment to the inbox.")
+@extend_schema(methods=['POST'], responses={201: NotificationSerializer, 400:None}, description="Send a Follow, Like, Post, or Comment to the inbox.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Clear the inbox.")
 @api_view(['POST', 'GET', 'DELETE'])
 @permission_classes([IsAuthenticated])
@@ -387,6 +388,12 @@ def inbox_api(request, recipient_serial):
             author = request.user.author
 
             if content_type == 'follow':
+                if recipient in author.following.all():
+                    return Response({'error': 'You are already following this person.'}, status=409)
+                
+                if FollowRequest.objects.filter(actor=author, object=recipient).exists():
+                    return Response({'error': 'You have already requested to follow this individual.'}, status=409)
+
                 content = FollowRequest.objects.create(
                     actor=author,
                     object=recipient,
@@ -716,9 +723,10 @@ def following_api(request, author_serial, foreign_author_fqid):
     PUT: Generates a follow request to foreign_author
     DELETE: Unfollows foreign_author
     """
+
     author = get_object_or_404(Author, serial=author_serial)
-    foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
-    
+    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+
     if request.method == 'GET':
         if foreign_author in author.following.all():
             return Response(AuthorSerializer(foreign_author).data, status=200)
@@ -733,7 +741,10 @@ def following_api(request, author_serial, foreign_author_fqid):
     if request.method == 'PUT':
         if foreign_author in author.following.all():
              return Response({"message": "Already following"}, status=200)
-             
+
+        if foreign_author in author.following.all():
+            return Response({'error':'You are already following this author.'}, status=409)
+        
         follow_request, created = FollowRequest.objects.get_or_create(
             actor=author,
             object=foreign_author,
@@ -776,6 +787,27 @@ def follow_request_list_api(request, author_serial):
         "type": "follow_requests",
         "items": serializer.data
     }, status=200)
+
+@extend_schema(methods=['DELETE'], responses={204: None, 404: None}, description="Cancel an outgoing follow request that you sent to foreign_author.")
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
+    """
+    DELETE: Cancel an outgoing pending follow request that author sent to foreign_author.
+    """
+    author = get_object_or_404(Author, serial=author_serial)
+
+    if request.user != author.user:
+        return Response({"error": "Permission denied"}, status=403)
+
+    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+
+    deleted_count, _ = FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
+    if deleted_count == 0:
+        return Response({"error": "No pending follow request found."}, status=404)
+
+    return Response(status=204)
+
 
 @extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get the recent entries paginated for the provided author.")
 @extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for the author.")
