@@ -1541,6 +1541,24 @@ def delete_entry_view(request, author_serial, entry_serial):
 
     return redirect('distribution:my-entries')
 
+def url_to_base64(url):
+    """
+    Converts from a URL to base64
+    """
+    resp = requests.get(url)
+    if resp.status_code != 200:
+        raise ValueError(f"Could not fetch image: {url}")
+
+    content_type = resp.headers.get("Content-Type", "image/png")
+    encoded = base64.b64encode(resp.content).decode("utf-8")
+    return content_type, encoded
+
+def base64_to_data_url(content_type, b64_string):
+    """
+    Converts a base64 to a URL
+    """
+    return f"data:{content_type};base64,{b64_string}"
+
 def _encode_uploaded_image(image_file):
     content_type = getattr(image_file, "content_type", None)
     if content_type not in {"image/png", "image/jpeg"}:
