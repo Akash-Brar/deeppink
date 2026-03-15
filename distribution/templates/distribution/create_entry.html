@@ -24,6 +24,12 @@
   <div class="form-group">
     <label>Content</label>
     {{ form.content }}
+
+    <div class="hosted-images-trigger">
+      <button type="button" id="openHostedImagesBtn">
+        Browse Hosted Markdown Images
+      </button>
+    </div>
   </div>
 
   <div class="form-group">
@@ -42,7 +48,54 @@
   </div>
 
   <button type="submit">Post</button>
-
 </form>
 
+<div id="hostedImagesModal" class="hosted-images-modal" aria-hidden="true">
+  <div class="hosted-images-panel">
+    <div class="hosted-images-header">
+      <h3 style="margin: 0;">Hosted Markdown Images</h3>
+      <button type="button" id="closeHostedImagesBtn">Close</button>
+    </div>
+
+    <div class="hosted-images-body">
+      {% if hosted_images %}
+        <div class="hosted-images-grid">
+          {% for image in hosted_images %}
+            <div class="hosted-image-card">
+              <img
+                src="/api/images/{{ image.serial }}/content/"
+                alt="{{ image.alt|default:'Hosted image' }}"
+              >
+
+              <p><strong>Alt:</strong> {{ image.alt|default:"(none)" }}</p>
+
+              <textarea class="hosted-image-markdown" readonly>![{{ image.alt }}]({{ request.scheme }}://{{ request.get_host }}/api/images/{{ image.serial }}/content/)</textarea>
+
+              <div class="hosted-images-actions">
+                <button
+                  type="button"
+                  class="insert-markdown-btn"
+                  data-markdown="![{{ image.alt|escapejs }}]({{ request.scheme }}://{{ request.get_host }}/api/images/{{ image.serial }}/content/)"
+                >
+                  Insert
+                </button>
+                <button
+                  type="button"
+                  class="copy-markdown-btn"
+                  data-markdown="![{{ image.alt|escapejs }}]({{ request.scheme }}://{{ request.get_host }}/api/images/{{ image.serial }}/content/)"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="hosted-images-empty">
+          No hosted images have been uploaded by the admin yet.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
 {% endblock %}
