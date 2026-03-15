@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 import dj_database_url
+from django.utils.csp import CSP
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -58,6 +59,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",  # Added for CSP headers
     # Whitenoise must be placed directly after the SecurityMiddleware
     'whitenoise.middleware.WhiteNoiseMiddleware', 
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -164,3 +166,22 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_REDIRECT_URL = '/'
+
+
+#Content Security Policy settings, using django-csp package:
+#https://docs.djangoproject.com/en/6.0/howto/csp/
+SECURE_CSP = {
+    # Blocks everything from external sites by default
+    "default-src": [CSP.SELF],
+    
+    # this just allows JavaScript and CSS hosted on the server
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    
+    # Allow images from server and raw base64 data strings
+    "img-src": [CSP.SELF, "data:"], 
+}
+
+# XSS protection
+SECURE_BROWSER_XSS_FILTER = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
