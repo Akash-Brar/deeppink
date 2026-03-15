@@ -1,0 +1,82 @@
+document.addEventListener("DOMContentLoaded", () => {
+
+  const modal = document.getElementById("hostedImagesModal");
+  const openBtn = document.getElementById("openHostedImagesBtn");
+  const closeBtn = document.getElementById("closeHostedImagesBtn");
+  const contentField = document.querySelector('textarea[name="content"]');
+  const contentTypeField = document.querySelector('[name="contentType"]');
+
+  function updateHostedImageButtonVisibility() {
+    if (!openBtn || !contentTypeField) return;
+
+    if (contentTypeField.value === "text/markdown") {
+      openBtn.style.display = "inline-block";
+    } else {
+      openBtn.style.display = "none";
+    }
+  }
+
+  openBtn?.addEventListener("click", () => {
+    modal.classList.add("active");
+    modal.setAttribute("aria-hidden", "false");
+  });
+
+  closeBtn?.addEventListener("click", () => {
+    modal.classList.remove("active");
+    modal.setAttribute("aria-hidden", "true");
+  });
+
+  modal?.addEventListener("click", (event) => {
+    if (event.target === modal) {
+      modal.classList.remove("active");
+      modal.setAttribute("aria-hidden", "true");
+    }
+  });
+
+  document.querySelectorAll(".insert-markdown-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const markdown = btn.dataset.markdown || "";
+      if (!contentField) return;
+
+      const start = contentField.selectionStart ?? contentField.value.length;
+      const end = contentField.selectionEnd ?? contentField.value.length;
+
+      const before = contentField.value.slice(0, start);
+      const after = contentField.value.slice(end);
+
+      const spacerBefore = before && !before.endsWith("\n") ? "\n" : "";
+      const spacerAfter = after && !after.startsWith("\n") ? "\n" : "";
+
+      contentField.value = before + spacerBefore + markdown + spacerAfter + after;
+
+      contentField.focus();
+
+      const cursorPos = (before + spacerBefore + markdown).length;
+      contentField.setSelectionRange(cursorPos, cursorPos);
+    });
+  });
+
+  document.querySelectorAll(".copy-markdown-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const markdown = btn.dataset.markdown || "";
+
+      try {
+        await navigator.clipboard.writeText(markdown);
+
+        const oldText = btn.textContent;
+        btn.textContent = "Copied!";
+
+        setTimeout(() => {
+          btn.textContent = oldText;
+        }, 1200);
+
+      } catch (err) {
+        console.error("Copy failed:", err);
+      }
+    });
+  });
+
+  contentTypeField?.addEventListener("change", updateHostedImageButtonVisibility);
+  updateHostedImageButtonVisibility();
+
+});

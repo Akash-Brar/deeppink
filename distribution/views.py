@@ -1394,7 +1394,10 @@ def create_entry_view(request):
 
                 if not image:
                     form.add_error("image", "Please upload an image.")
-                    return render(request, "distribution/create_entry.html", {"form": form})
+                    return render(request, "distribution/create_entry.html", {
+                        "form": form,
+                        "hosted_images": HostedImage.objects.order_by("-published"),
+                        })
 
                 # convert uploaded image to base64
                 raw_bytes = image.read()
@@ -1430,8 +1433,11 @@ def create_entry_view(request):
     else:
         form = EntryForm()
 
+    hosted_images = HostedImage.objects.order_by("-published")
+
     return render(request, 'distribution/create_entry.html', {
-        'form': form
+        'form': form,
+        'hosted_images': hosted_images,
     })
 
 def entry_detail_view(request, author_serial, entry_serial):
@@ -1541,6 +1547,8 @@ def edit_entry_view(request, author_serial, entry_serial):
         return HttpResponseForbidden("Not allowed")
     if entry.visibility == Entry.Visibility.DELETED:
         return HttpResponseForbidden("Cannot edit a deleted entry")
+    
+    hosted_images = HostedImage.objects.order_by("-published")
 
     if request.method == "POST":
         form = EntryForm(request.POST, request.FILES)
@@ -1560,7 +1568,11 @@ def edit_entry_view(request, author_serial, entry_serial):
                 if image:
                     if image.size > 2 * 1024 * 1024:
                         form.add_error("image", "Image too large (max 2MB).")
-                        return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                        return render(request, "distribution/edit_entry.html", {
+                            "form": form,
+                            "entry": entry,
+                            "hosted_images": hosted_images,
+                            })
 
                     raw_bytes = image.read()
                     entry.content = base64.b64encode(raw_bytes).decode("utf-8")
@@ -1572,7 +1584,11 @@ def edit_entry_view(request, author_serial, entry_serial):
                 content = (form.cleaned_data.get("content") or "").strip()
                 if not content:
                     form.add_error("content", "Content is required for non-image posts.")
-                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                    return render(request, "distribution/edit_entry.html", {
+                        "form": form,
+                        "entry": entry,
+                        "hosted_images": hosted_images,
+                        })
                 entry.content = content
 
             entry.save()
@@ -1593,7 +1609,11 @@ def edit_entry_view(request, author_serial, entry_serial):
 
         form = EntryForm(initial=initial)
 
-    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+    return render(request, "distribution/edit_entry.html", {
+        "form": form,
+        "entry": entry,
+        "hosted_images": hosted_images,
+        })
 
 
 @login_required(login_url="/login/")
@@ -1644,6 +1664,8 @@ def _encode_uploaded_image(image_file):
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
 def hosted_image_list_api(request):
+    """GET: List all hosted images
+       POST: Upload a new image to the server (Admin only)"""
     if not _require_staff(request):
         return Response({"error": "Admin only"}, status=403)
 
@@ -1671,16 +1693,25 @@ def hosted_image_list_api(request):
     return Response(HostedImageSerializer(hosted, context={"request": request}).data, status=201)
 
 @extend_schema(methods=['GET'], responses=HostedImageSerializer, description="Retrieve details of a specific hosted image (Admin only).")
-@api_view(["GET"])
+@extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific hosted image (Admin only).")
+@api_view(["GET", "DELETE"])
 def hosted_image_detail_api(request, serial):
+    """GET: Retrieve details of a hosted image
+       DELETE: Delete a hosted image (Admin only)"""
     if not _require_staff(request):
         return Response({"error": "Admin only"}, status=403)
 
     hosted = get_object_or_404(HostedImage, serial=serial)
-    return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+    if request.method == "GET":
+        return Response(HostedImageSerializer(hosted, context={"request": request}).data)
+
+    hosted.delete()
+    return Response(status=204)
 
 @api_view(["GET"])
 def hosted_image_content_api(request, serial):
+    """Serve the raw image content for a hosted image"""
     hosted = get_object_or_404(HostedImage, serial=serial)
 
     try:
@@ -1698,7 +1729,10 @@ def image_upload_page(request):
         alt = request.POST.get("alt", "")
 
         if not image_file:
-            return render(request, "distribution/image_upload.html", {"error": "Please choose an image."})
+            return render(request, "distribution/image_upload.html", {
+                "error": "Please choose an image.",
+                "hosted_images": HostedImage.objects.order_by("-published"),
+            })
 
         author, _ = Author.objects.get_or_create(
             user=request.user,
@@ -1710,7 +1744,10 @@ def image_upload_page(request):
 
         content_type, encoded, error = _encode_uploaded_image(image_file)
         if error:
-            return render(request, "distribution/image_upload.html", {"error": error})
+            return render(request, "distribution/image_upload.html", {
+                "error": error,
+                "hosted_images": HostedImage.objects.order_by("-published"),
+            })
 
         hosted = HostedImage.objects.create(
             uploader=author,
@@ -1722,6 +1759,24 @@ def image_upload_page(request):
         img_url = request.build_absolute_uri(f"/api/images/{hosted.serial}/content/")
         md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
 
-        return render(request, "distribution/image_upload.html", {"hosted": hosted, "markdown": md})
+        return render(request, "distribution/image_upload.html", {
+            "hosted": hosted,
+            "markdown": md,
+            "hosted_images": HostedImage.objects.order_by("-published"),
+        })
 
-    return render(request, "distribution/image_upload.html")
+    return render(request, "distribution/image_upload.html", {
+        "hosted_images": HostedImage.objects.order_by("-published"),
+    })
+
+@login_required
+@user_passes_test(lambda u: u.is_staff)
+def delete_hosted_image_page(request, serial):
+    """Delete a hosted image (Admin only)"""
+    if request.method != "POST":
+        return HttpResponseForbidden("POST required")
+
+    hosted = get_object_or_404(HostedImage, serial=serial)
+    hosted.delete()
+
+    return redirect("distribution:image-upload-page")

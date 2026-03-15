@@ -22,5 +22,40 @@
     <h2>Use in CommonMark</h2>
     <pre>{{ markdown }}</pre>
   {% endif %}
+
+  <hr style="margin: 2rem 0;">
+
+  <h2>Hosted Images</h2>
+
+  {% if hosted_images %}
+    <div class="hosted-images-grid">
+      {% for image in hosted_images %}
+        <div class="hosted-image-card">
+          <img
+            src="{% url 'distribution:hosted-image-content-api' image.serial %}"
+            alt="{{ image.alt|default:'Hosted image' }}"
+          >
+
+          <p><strong>Alt:</strong> {{ image.alt|default:"(none)" }}</p>
+
+          <p style="word-break: break-all;">
+            <strong>Markdown:</strong><br>
+            <code>![{{ image.alt|default:"image" }}]({{ request.scheme }}://{{ request.get_host }}{% url 'distribution:hosted-image-content-api' image.serial %})</code>
+          </p>
+
+          <form
+            method="post"
+            action="{% url 'distribution:delete-hosted-image-page' image.serial %}"
+            onsubmit="return confirm('Delete this hosted image?');"
+          >
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Delete</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>No hosted images yet.</p>
+  {% endif %}
 </div>
 {% endblock %}
