@@ -683,6 +683,40 @@ class HostedImageAPITests(APITestCase):
         res = self.client.post("/api/images/", {"image": img}, format="multipart")
         self.assertEqual(res.status_code, 403)
 
+    def test_admin_can_delete_hosted_image(self):
+        self.client.login(username="admin", password="pass")
+
+        img_buf = make_test_image_file(fmt="PNG")
+        raw = img_buf.read()
+        hosted = HostedImage.objects.create(
+            uploader=self.author,
+            contentType="image/png",
+            content=base64.b64encode(raw).decode("utf-8"),
+            alt="cat",
+        )
+
+        res = self.client.delete(f"/api/images/{hosted.serial}/")
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(HostedImage.objects.filter(serial=hosted.serial).exists())
+
+    def test_non_admin_cannot_delete_hosted_image(self):
+        u2 = User.objects.create_user(username="u2", password="pass")
+        Author.objects.create(user=u2, host="http://testserver/", displayName="u2")
+
+        img_buf = make_test_image_file(fmt="PNG")
+        raw = img_buf.read()
+        hosted = HostedImage.objects.create(
+            uploader=self.author,
+            contentType="image/png",
+            content=base64.b64encode(raw).decode("utf-8"),
+            alt="cat",
+        )
+
+        self.client.login(username="u2", password="pass")
+        res = self.client.delete(f"/api/images/{hosted.serial}/")
+        self.assertEqual(res.status_code, 403)
+        self.assertTrue(HostedImage.objects.filter(serial=hosted.serial).exists())
+
 # Helper function to create a simple image file for testing uploads
 def make_test_image_file(name="test.png", size=(10, 10), fmt="PNG"):
     buf = io.BytesIO()
