@@ -175,8 +175,9 @@ SECURE_CSP = {
     "default-src": [CSP.SELF],
     
     # this just allows JavaScript and CSS hosted on the server
-    "script-src": [CSP.SELF],
-    "style-src": [CSP.SELF],
+    # we need to enable inline script and styling because templates use them
+    "script-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
     
     # Allow images from server and raw base64 data strings
     "img-src": [CSP.SELF, "data:"], 

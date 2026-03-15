@@ -90,7 +90,7 @@ def profile_view(request, serial):
         "profile_author": profile_author,
         "entries": public_entries,
         "is_owner": is_owner,
-        "status": status(request.user.author, profile_author),
+        "status": status(request.user.author, profile_author) if request.user.is_authenticated else None,
     }
 
     return render(request, 'distribution/profile.html', context)

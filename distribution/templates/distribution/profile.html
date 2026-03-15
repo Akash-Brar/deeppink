@@ -11,7 +11,10 @@
         
         <div style="display:flex; flex-direction:row;">
             <h2 style="margin-top: 0; margin-bottom: 0; flex-grow: 1;">{{ profile_author.displayName }}'s Profile</h2>
-            {% if not is_owner %}<follow-button data-foreign_author_id="{{ profile_author.id }}" data-foreign_author_serial="{{ profile_author.serial }}" data-status="{{ status }}"></follow-button>
+            {% if not is_owner %}
+                {% if request.user.is_authenticated %}
+                    <follow-button data-foreign_author_id="{{ profile_author.id }}" data-foreign_author_serial="{{ profile_author.serial }}" data-status="{{ status }}"></follow-button>
+                {% endif %}
             {% else %}
             <form action="{% url 'distribution:logout' %}" method="POST">
                 {% csrf_token %}
