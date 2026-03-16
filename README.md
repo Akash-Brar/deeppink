@@ -13,9 +13,9 @@ See [the project spec](https://uofa-cmput404.github.io/general/project.html) for
 | # | Name | Contributions |
 |---|------|---------------|
 | 1 | Ethan Carter | Models (including documentation), GitHub API for entries, XSS and CSP security, database indexing, storyboard and overall management|
-| 2 | Akash Brar | Serializers, API for author, comment, and entries. Profile editing, CommonMark , Markdown Images, Admin Hosting Images |
+| 2 | Akash Brar | Serializers, API for author and entries. Profile editing, CommonMark, Markdown Images, Admin Hosting Images |
 | 3 | Daniel Zhong | Creating, editing, deleting entries, - API and UI, displaying images |
-| 4 | Layne Pitman | Following/Followers (accept/reject UI + API), Inbox (UI + API + RemoteNode), Notifications, Comments, Likes, Utils (send/serialize), Git management, base.html, style.css |
+| 4 | Layne Pitman | Following/Followers (accept/reject UI + API), Inbox (UI + API + RemoteNode + Models), Notifications (API + UI + Models), Comments (UI + API + Models), Likes (UI + API + Models), Utils (send/serialize), Git management, base.html, style.css, components.js, Entire Remote Node API, API Spec Compliance, Content Visibility Enforcement |
 | 5 | Vatsal Jain | Stream feed with privacy filtering (UI + logic), Entry detail view with direct URL access, Project Backlog |
 
 ---
