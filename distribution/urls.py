@@ -1,5 +1,5 @@
 from django.urls import path, include
-from . import views
+from . import views, api
 import django.contrib.auth.views as auth_views
 # Add this new import for Swagger
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -66,6 +66,7 @@ urlpatterns = [
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/", views.entry_comments_api, name="entry-comments-api"),
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/likes/", views.entry_likes_api, name="entry-likes-api"),
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/", views.comment_likes_api, name="comment-likes-api"),
+    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/image", views.entry_image_api, name="entry-image-api"),
     
     path("api/authors/<uuid:author_serial>/liked/", views.liked_list_api, name="liked-list-api"),
     path("api/authors/<uuid:author_serial>/liked/<uuid:like_serial>/", views.liked_detail_api, name="liked-detail-api"),
@@ -83,5 +84,16 @@ urlpatterns = [
     path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/delete/', views.delete_entry_view, name='delete-entry'),
     path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/edit/', views.edit_entry_view, name='edit-entry'),
 
+    # For all the FQID api stuff
+    path('api/authors/<path:author_fqid>/commented/', api.fqid_author_commented_api, name='fqid-author-commented-api'),
+    path('api/authors/<path:author_fqid>/liked/', api.fqid_author_liked_api, name='fqid-author-liked-api'),
+    path('api/authors/<path:author_fqid>/', api.fqid_author_api, name='fqid-author-api'),
+    path('api/entries/<path:entry_fqid>/comments/', api.fqid_entry_comments_api, name='fqid-entry-comments-api'),
+    path('api/entries/<path:entry_fqid>/likes/', api.fqid_entry_likes_api, name='fqid-entry-likes-api'),
+    path('api/entries/<path:entry_fqid>/image/', api.fqid_entry_image_api, name='fqid-entry-image-api'),
+    path('api/entries/<path:entry_fqid>/', api.fqid_entry_api, name='fqid-entry-api'),
+    path('api/liked/<path:like_fqid>/', api.fqid_liked_api, name='fqid-liked-api'),
+    path('api/commented/<path:comment_fqid>/', api.fqid_commented_api, name='fqid-commented-api'),
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/', api.single_entry_comment_api, name='entry-single-comment-api'),
 
 ]

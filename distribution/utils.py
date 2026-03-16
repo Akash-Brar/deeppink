@@ -1,15 +1,16 @@
 import requests
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
-from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author
-from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer
+from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry
+from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
 
 CONTENT_SERIALIZER_MAP = {
     Like: LikeSerializer,
     Comment: CommentSerializer,
     FollowRequest: FollowRequestSerializer,
     Author: AuthorSerializer,
-    Notification: NotificationSerializer
+    Notification: NotificationSerializer,
+    Entry: EntrySerializer
 }
 
 def get_serializer(obj, **kwargs):
@@ -60,3 +61,30 @@ def status(author_a: Author, author_b: Author) -> str:
     made_request = FollowRequest.objects.filter(actor=author_a, object=author_b).exists()
     has_request = FollowRequest.objects.filter(actor=author_b, object=author_a).exists()
     return "Friends" if is_friend else "HANDLE" if has_request else "Unfollow" if is_following else "Unsend Request" if made_request else "Follow Back" if is_followed else "Follow"
+
+def push_entry_to_followers(entry: Entry, prev_status: Entry.Visibility = None):
+    author = entry.author
+    visibility = entry.visibility
+    if visibility == Entry.Visibility.PUBLIC or visibility == Entry.Visibility.UNLISTED:
+        recipients = author.followers.all()
+    elif visibility == Entry.Visibility.FRIENDS:
+        recipients = [f for f in author.followers.all() if friends(author, f)]
+    elif visibility == Entry.Visibility.DELETED:
+        if prev_status == Entry.Visibility.FRIENDS:
+            recipients = [f for f in author.followers.all() if friends(author, f)]
+        else:
+            recipients = author.followers.all()
+    else:
+        return
+
+    entry_data = serialize(entry)
+
+    for follower in recipients:
+        if follower.remote:
+            target_url = f"{follower.id.rstrip('/')}/inbox"
+            send(follower.host, target_url, entry_data)
+        else:
+            Notification.objects.create(
+                recipient=follower,
+                content=entry
+            )

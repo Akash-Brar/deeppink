@@ -23,7 +23,7 @@ from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 
-from .utils import serialize, serializer, send, friends, status
+from .utils import serialize, serializer, send, friends, status, push_entry_to_followers, following
 from urllib.parse import unquote
 
 ALLOWED_CONTENT_TYPES = [
@@ -139,7 +139,7 @@ def entry_detail_page(request, author_serial, entry_serial):
         raise Http404("Entry not found")
 
     if entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author'):
+        if not request.user.is_authenticated:
             raise Http404("Entry not found")
 
         # Check if requesting user is a friend
@@ -180,8 +180,12 @@ def author_list_api(request):
         end = start + page_size  # Exclusive
 
         authors = Author.objects.all()[start:end]
+        
 
-        return Response(serialize(authors, many=True))
+        return Response({
+            'type': 'authors',
+            'authors':serialize(authors, many=True)
+        })
     
     elif request.method == 'POST':
         serializer = AuthorSerializer(data=request.data, partial=True)
@@ -202,16 +206,16 @@ def author_detail_api(request, serial):
     author = get_object_or_404(Author, serial=serial)
     serializer = AuthorSerializer(author, context={"request": request})
     
+    if request.method == 'GET':
+        serializer = AuthorSerializer(author)
+        return Response(serializer.data)
+    
     # Check if user is authenticated and owns this author
     if not request.user.is_authenticated:
         return Response({"error": "Authentication required"}, status=401)
     
     if request.user != author.user:
         return Response({"error": "Permission denied"}, status=403)
-    
-    if request.method == 'GET':
-        serializer = AuthorSerializer(author)
-        return Response(serializer.data)
     
     elif request.method == 'PUT':
         serializer = AuthorSerializer(author, data=request.data, partial=True, context={"request": request})
@@ -283,7 +287,7 @@ def entry_list_api(request):
 
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a post. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
-@parser_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated])
 def entry_like_check_api(request, author_serial, entry_serial, actor_serial):
     author = request.user.author
     entry = get_object_or_404(Entry, serial=entry_serial)
@@ -314,6 +318,8 @@ def entry_detail_api(request, serial):
             # Check if authenticated and are friends
             if not request.user.is_authenticated:
                 return Response({"error": "Authentication required for friends-only content"}, status=401)
+            if not friends(entry.author, request.user.author):
+                return Response({"error": "Friends only"}, status=403)
             serializer = EntrySerializer(entry)
             return Response(serializer.data)
         else:  # DELETED
@@ -836,6 +842,8 @@ def create_entry(request,author_serial):
 
         allowed_vis = [Entry.Visibility.PUBLIC]
 
+        if following(request.user.author, author): allowed_vis.append(Entry.Visibility.UNLISTED)
+
         if friends(author, request.user.author):
             allowed_vis.append(Entry.Visibility.FRIENDS)
 
@@ -876,6 +884,8 @@ def create_entry(request,author_serial):
             contentType=content_type,
             visibility=visibility,
         )
+
+        push_entry_to_followers(entry)
 
         return Response(EntrySerializer(entry).data,status = 201)
 
@@ -921,6 +931,8 @@ def entry_detail_crud(request, author_serial, entry_serial):
     me = get_object_or_404(Author, user=request.user)
     if me != author:
         return Response({"detail": "Not Allowed"}, status=403)
+
+    previous_visibility = entry.visibility
     
     if request.method == "PUT":
         if entry.visibility == Entry.Visibility.DELETED:
@@ -950,10 +962,15 @@ def entry_detail_crud(request, author_serial, entry_serial):
         entry.description = request.data.get("description", entry.description)
         entry.save()
 
+        push_entry_to_followers(entry, previous_visibility)
+
         return Response(EntrySerializer(entry).data, status=200)
 
     entry.visibility = Entry.Visibility.DELETED
     entry.save(update_fields=["visibility"])
+
+    push_entry_to_followers(entry, previous_visibility)
+
     return Response(status=204)
 
 
@@ -1004,7 +1021,7 @@ def comment_list_api(request):
 
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a comment. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
-@parser_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated])
 def comment_like_check_api(request, _, comment_serial, __):
     actor = request.user.author
     comment = get_object_or_404(Comment, serial=comment_serial)
@@ -1066,9 +1083,9 @@ def entry_comments_api(request, author_serial, entry_serial):
         page = 0
         size = 0
         try:
-            page = int(request.query_params.get('page', 0))
+            page = int(request.query_params.get('page', 1))
             if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
-            size = int(request.query_params.get('size', 0))
+            size = int(request.query_params.get('size', 10))
             if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
         except ValueError as e:
             return Response({'errors': f"Error in query params: {str(e)}"})
@@ -1115,7 +1132,7 @@ def entry_likes_api(request, author_serial, entry_serial):
             "web": entry.web,
             "id": f"{entry.id}/likes",
             "page_number": 1,
-            "size": 50,
+            "size": 10,
             "count": 0,
             "src": [],
         })
@@ -1123,9 +1140,9 @@ def entry_likes_api(request, author_serial, entry_serial):
     page = 0
     size = 0
     try:
-        page = int(request.query_params.get('page', 0))
+        page = int(request.query_params.get('page', 1))
         if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
-        size = int(request.query_params.get('size', 0))
+        size = int(request.query_params.get('size', 10))
         if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
     except ValueError as e:
         return Response({'errors': f"Error in query params: {str(e)}"})
@@ -1269,16 +1286,20 @@ def commented_list_api(request, author_serial):
         end = start + size
         page_qs = qs[start:end]
         
-        src = CommentSerializer(page_qs, many=True, context={"request": request}).data
-        return Response(src, status=200)    # Commented api should just list them paginated not all that extra info, that's for entry based comment API
+        src = serialize(page_qs, many=True, context={"request": request})
+        return Response({
+            'type': 'comments',
+            'page_number': page,
+            'size': size,
+            'count': len(src),
+            'src':src
+        }, status=200)    # Commented api should just list them paginated not all that extra info, that's for entry based comment API
 
     elif request.method == "POST":
         if not request.user.is_authenticated:
             return Response({"error": "Authentication required"}, status=401)
             
-        commenter = get_object_or_404(Author, user=request.user)
-        if commenter != author:
-            return Response({"error": "Forbidden"}, status=403)
+        commenter = request.user.author
             
         comment_text = request.data.get("comment", "")
         content_type = request.data.get("contentType", "text/markdown")
@@ -1327,6 +1348,8 @@ def commented_list_api(request, author_serial):
 def commented_detail_api(request, author_serial, comment_serial):
     author = get_object_or_404(Author, serial=author_serial)
     comment = get_object_or_404(Comment, author=author, serial=comment_serial)
+    if comment.entry.visibility == Entry.Visibility.FRIENDS and (not request.user.is_authenticated or not friends(comment.entry.author, request.user.author)):
+            return Response(status=403)
     return Response(CommentSerializer(comment, context={"request": request}).data)
 
 @login_required(login_url='/login/')
@@ -1405,7 +1428,7 @@ def create_entry_view(request):
                 raw_bytes = image.read()
                 b64 = base64.b64encode(raw_bytes).decode("utf-8")
 
-                Entry.objects.create(
+                entry = Entry.objects.create(
                     author=current_author,
                     title=form.cleaned_data["title"],
                     description=form.cleaned_data["description"],
@@ -1413,6 +1436,8 @@ def create_entry_view(request):
                     contentType=ctype,
                     visibility=form.cleaned_data["visibility"],
                 )
+
+                if entry: push_entry_to_followers(entry)
 
                 return redirect("distribution:stream")
 
@@ -1422,7 +1447,7 @@ def create_entry_view(request):
                 form.add_error("content", "Content is required for non-image posts.")
                 return render(request, "distribution/create_entry.html", {"form": form})
 
-            Entry.objects.create(
+            entry = Entry.objects.create(
                 author=current_author,
                 title=form.cleaned_data["title"],
                 description=form.cleaned_data["description"],
@@ -1430,6 +1455,8 @@ def create_entry_view(request):
                 contentType=ctype,
                 visibility=form.cleaned_data["visibility"],
             )
+
+            if entry: push_entry_to_followers(entry)
 
             return redirect("distribution:stream")
     else:
@@ -1594,6 +1621,9 @@ def edit_entry_view(request, author_serial, entry_serial):
                 entry.content = content
 
             entry.save()
+
+            push_entry_to_followers(entry)
+
             return redirect("distribution:entry-detail-page", author_serial=entry.author.serial, entry_serial=entry.serial)
 
     else:
@@ -1626,8 +1656,10 @@ def delete_entry_view(request, author_serial, entry_serial):
     if request.user != author.user:
         return HttpResponseForbidden("Not allowed")
 
+    previous_visibility = entry.visibility
     entry.visibility = Entry.Visibility.DELETED
     entry.save()
+    push_entry_to_followers(entry, previous_visibility)
 
     return redirect('distribution:my-entries')
 
@@ -1648,6 +1680,29 @@ def base64_to_data_url(content_type, b64_string):
     Converts a base64 to a URL
     """
     return f"data:{content_type};base64,{b64_string}"
+
+@api_view(["GET"])
+def entry_image_api(request, author_serial, entry_serial):
+    """
+    Returns the raw binary image for entries.
+    """
+    author = get_object_or_404(Author, serial=author_serial)
+    entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+    if entry.visibility == Entry.Visibility.DELETED:
+        return Response(status=404)
+
+    if entry.contentType == Entry.ContentType.PNG:
+        mime = 'image/png'
+    elif entry.contentType == Entry.ContentType.JPEG:
+        mime = 'image/jpeg'
+
+    else:
+        return Response(status=404)
+
+    raw_bytes = base64.b64decode(entry.content)
+    return HttpResponse(raw_bytes, content_type=mime)
+
 
 def _encode_uploaded_image(image_file):
     content_type = getattr(image_file, "content_type", None)

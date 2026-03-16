@@ -13,6 +13,14 @@ class AuthorSerializer(serializers.ModelSerializer):
         fields = ['type', 'id', 'host', 'displayName', 'description', 'github', 
                   'profileImage', 'web']
         read_only_fields = ['id', 'host', 'web', 'serial']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # if local upload exists, expose absolute URL
+        if instance.profileImage and hasattr(instance.profileImage, "url") and request:
+            data["profileImage"] = request.build_absolute_uri(instance.profileImage.url)
+        return data
     
     def get_type(self, obj):
         return "author"
