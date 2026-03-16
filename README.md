@@ -1,60 +1,70 @@
 [![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/bRZK9dqv)
-CMPUT404-project-socialdistribution
-===================================
 
-CMPUT404-project-socialdistribution
+# CMPUT404 - Social Distribution
 
-See [the web page](https://uofa-cmput404.github.io/general/project.html) for a description of the project.
+A distributed social networking platform inspired by ActivityPub. Authors can create entries, follow each other, and share content across nodes.
 
-Make a distributed social network!
+See [the project spec](https://uofa-cmput404.github.io/general/project.html) for a full description.
 
-## Names:
-1) Ethan Carter
-2) Akash Brar
-3) Daniel Zhong, Creating, editing, and deleting entries everything about from the API to the UI.
-4) Layne Pitman
-    - Follow(ing/ers)
-        - Accept/Reject UI
-        - API
-        - Friends checking and implementations
-    - Inbox
-        - UI
-        - API
-        - RemoteNode and Message models
-        - Handles all incoming node-to-node comms
-    - Notifications
-        - Model
-        - UI
-        - API
-    - Comments
-        - UI
-        - API
-    - Likes
-        - UI
-        - API
-    - Utils
-        - send: Sending messages to other nodes
-        - serialize/serializer/get_serializer: Interprets type to auto serialize and return data/serializer instance/serializer class respectively
-    - Git management
-        - To make sure that git was consistent I agreed to oversee merging and conflict management
-    - base.html
-        - Created the main wrapper page and django blocks
-    - style.css
-        - Created the global props and scaffolding for UI styling
-6) Vatsal Jain
+---
+
+## Team Members
+
+| # | Name | Contributions |
+|---|------|---------------|
+| 1 | Ethan Carter | |
+| 2 | Akash Brar | Models (including documentation), GitHub API for entries, XSS and CSP security, database indexing, storyboard and overall management |
+| 3 | Daniel Zhong | Creating, editing, and deleting entries - API and UI |
+| 4 | Layne Pitman | Following/Followers (accept/reject UI + API), Inbox (UI + API + RemoteNode), Notifications, Comments, Likes, Utils (send/serialize), Git management, base.html, style.css |
+| 5 | Vatsal Jain | Stream feed with privacy filtering (UI + logic), Explore page, My Entries page (edit/delete), Entry detail view with direct URL access |
+
+---
+
+## API Documentation
+
+Interactive API documentation is available via Swagger UI at:
+```
+/api/docs/
+```
+
+---
+
+## Local UI Endpoints
+
+| Endpoint | Description | Auth Required |
+|----------|-------------|---------------|
+| `GET /stream/` | Main feed - public entries for everyone, personalized for logged-in users | No |
+| `GET /my-entries/` | View, edit, and delete your own entries | Yes |
+| `GET /entries/create/` | Create a new entry | Yes |
+| `GET /authors/<serial>/entries/<serial>/` | View a single entry by direct URL | Depends on visibility |
+| `GET /authors/<serial>/entries/<serial>/edit/` | Edit an existing entry | Yes (owner only) |
+| `GET /authors/<serial>/entries/<serial>/delete/` | Delete an entry (soft delete) | Yes (owner only) |
+
+---
+
+## Running Locally
+```bash
+git clone https://github.com/uofa-cmput404/w26-socialdistribution-project-deeppink.git
+cd w26-socialdistribution-project-deeppink
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+---
 
 ## License
 
-* Apache License 2.0
+Apache License 2.0
 
-## Copyright
+---
 
-The authors claiming copyright, if they wish to be known, can list their names here...
+## References
 
-* 
-
-## Additional Links:
-https://medium.com/@colinatjku/customizing-django-usercreationform-create-users-via-signup-8a9e4190e7ef
-https://docs.djangoproject.com/en/6.0/topics/auth/default/
-https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
-https://drf-spectacular.readthedocs.io/en/latest/customization.html
+- https://medium.com/@colinatjku/customizing-django-usercreationform-create-users-via-signup-8a9e4190e7ef
+- https://docs.djangoproject.com/en/6.0/topics/auth/default/
+- https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
+- https://drf-spectacular.readthedocs.io/en/latest/customization.html
