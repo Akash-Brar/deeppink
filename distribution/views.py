@@ -1501,9 +1501,14 @@ def entry_detail_view(request, author_serial, entry_serial):
         if entry.author not in friends and entry.author != current_author:
             raise Http404
 
+    rendered_content = entry.content
+    if entry.contentType == "text/markdown":
+        rendered_content = commonmark(entry.content)
+
     # PUBLIC and UNLISTED - anyone can see
     return render(request, 'distribution/entry_detail.html', {
-        'entry': entry
+        'entry': entry,
+        'rendered_content': rendered_content
     })
 
 
@@ -1589,7 +1594,7 @@ def edit_entry_view(request, author_serial, entry_serial):
 
             push_entry_to_followers(entry)
 
-            return redirect("distribution:entry-detail-page", author_serial=entry.author.serial, entry_serial=entry.serial)
+            return redirect("distribution:entry-detail", author_serial=entry.author.serial, entry_serial=entry.serial)
 
     else:
         initial = {

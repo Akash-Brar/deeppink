@@ -12,7 +12,7 @@
 
 {% if entries %}
   {% for entry in entries %}
-    <div class="stream-entry-card entry-card" data-url="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}">
+    <div class="stream-entry-card entry-card" data-url="{% url 'distribution:entry-detail' entry.author.serial entry.serial %}">
       <div class="entry-meta">
         
         <author-name data-name="{{ entry.author.displayName }}" data-url="{{ entry.author.web }}"></author-name>
