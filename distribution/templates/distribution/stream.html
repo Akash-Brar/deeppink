@@ -8,6 +8,10 @@
 
 <div class="page-header">
   <h2>My Stream</h2>
+
+  {% if current_author %}
+    <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
+  {% endif %}
 </div>
 
 {% if entries %}
@@ -66,7 +70,10 @@
     });
   </script>
 {% else %}
-  <p class="empty-message">Nothing here yet! Follow some authors to see their posts.</p>
+  {% if current_author %}
+    <p class="empty-message">Nothing here yet! Follow some authors to see their posts.</p>
+  {% else %}
+    <p class="empty-message">No public entries yet! <a href="{% url 'distribution:login' %}">Log in</a> to see more.</p>
 {% endif %}
 
 {% endblock %}

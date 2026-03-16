@@ -273,9 +273,13 @@ class StreamTests(APITestCase):
     # STREAM
     # -------------------------
 
-    def test_stream_requires_login(self):
+    def test_stream_accessible_without_login(self):
         res = self.client.get(reverse("distribution:stream"))
-        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.status_code, 200)
+
+    def test_stream_shows_public_entries_without_login(self):
+        res = self.client.get(reverse("distribution:stream"))
+        self.assertContains(res, "Public Entry")
 
     def test_stream_shows_public_entries(self):
         self.client.login(username="stream_u2", password="pass12345")
