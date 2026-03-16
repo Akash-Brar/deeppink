@@ -142,6 +142,7 @@ class LikeButton extends HTMLElement {
         const url = this.dataset.url;
         const token = document.body.dataset.csrf_token;
         const serial = document.body.dataset.serial;
+        const author_serial = this.dataset.author_serial;
 
         this.innerHTML = `
             <button id="likeBtn" class="btn like-btn">
@@ -221,7 +222,7 @@ class LikeButton extends HTMLElement {
                  type: "like",
                  object_url: url
                };
-               const res = await fetch(`/api/authors/${serial}/inbox/`, {
+               const res = await fetch(`/api/authors/${author_serial}/inbox/`, {
                  method: 'POST',
                  headers: {
                    'Content-Type': 'application/json',
@@ -337,7 +338,6 @@ class CommentSection extends HTMLElement {
         const noCommentsMsg = this.querySelector("#noCommentsMsg");
         const commentForm = this.querySelector("#commentForm");
         const commentContent = this.querySelector("#commentContent");
-        const commentStatus = this.querySelector("#commentStatus");
 
         const toggleBtn = this.querySelector("#toggleCommentsBtn");
         const commentsArea = this.querySelector("#commentsArea");
@@ -401,7 +401,6 @@ class CommentSection extends HTMLElement {
                 
                 const submitBtn = commentForm.querySelector("button[type=submit]");
                 submitBtn.disabled = true;
-                commentStatus.textContent = "Posting...";
                 
                 try {
                     const payload = {
@@ -419,18 +418,15 @@ class CommentSection extends HTMLElement {
                         body: JSON.stringify(payload)
                     });
                     
-                    commentStatus.textContent = "";
                     if(res.ok) {
                         commentContent.value = "";
                         showToast("Comment Posted!", 2000);
-                        setTimeout(() => commentStatus.textContent = "", 2000);
                         loadInteractions(); // Reload to show the new comment
                     } else {
                         showToast("Failed to post comment.");
                     }
                 } catch(e) {
                     console.error("Comment failed", e);
-                    commentStatus.textContent = "Error posting comment.";
                 } finally {
                     submitBtn.disabled = false;
                 }

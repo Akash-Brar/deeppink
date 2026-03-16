@@ -152,12 +152,14 @@ def entry_detail_page(request, author_serial, entry_serial):
         rendered_content = commonmark(entry.content)
 
     author_url = author.web
+    author_id = author.id
 
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
         "share_url": entry.web,
         "rendered_content": rendered_content,
-        "author_url": author_url
+        "author_url": author_url,
+        "author_id": author_id
     })
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")

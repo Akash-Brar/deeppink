@@ -123,13 +123,9 @@
         
         <ul>
             {% for entry in entries %}
-            <li class="notification" style="margin-bottom: var(--space-4);">
+            <li class="notification profile-entry-card" style="margin-bottom: var(--space-4); cursor: pointer;" data-url="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}">
                 
-                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">
-                    <a href="{% url 'distribution:entry-detail-page' entry.author.serial entry.serial %}" style="text-decoration: none; color: inherit;">
-                        {{ entry.title }}
-                    </a>
-                </h4>
+                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">{{ entry.title }}</h4>
                 <p class="timestamp" style="margin-top: 0;">{{ entry.published|date:"M d, Y, h:i a" }}</p>
                 
                 {% if entry.description %}
@@ -161,6 +157,16 @@
             <li style="color: var(--text-muted);">This author hasn't made any public posts yet.</li>
             {% endfor %}
         </ul>
+
+        <script>
+            document.querySelectorAll('.profile-entry-card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('a')) return;
+                    const url = card.dataset.url;
+                    if (url) window.location.href = url;
+                });
+            });
+        </script>
     </section>
 
 </main>
