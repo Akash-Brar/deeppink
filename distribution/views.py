@@ -1508,7 +1508,9 @@ def entry_detail_view(request, author_serial, entry_serial):
     # PUBLIC and UNLISTED - anyone can see
     return render(request, 'distribution/entry_detail.html', {
         'entry': entry,
-        'rendered_content': rendered_content
+        'rendered_content': rendered_content,
+        "share_url": entry.web,
+        "author_url": author.web,
     })
 
 
