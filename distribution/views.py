@@ -1366,24 +1366,38 @@ def commented_detail_api(request, author_serial, comment_serial):
             return Response(status=403)
     return Response(CommentSerializer(comment, context={"request": request}).data)
 
-@login_required(login_url='/login/')
 def stream_view(request):
-    current_author = get_object_or_404(Author, user=request.user)
+    if request.user.is_authenticated:
+        try:
+            current_author = Author.objects.get(user=request.user)
+            following = current_author.following.all()
 
-    # Who the current author follows
-    following = current_author.following.all()
+            # Get all friend authors using utils friends function
+            friend_authors = [
+                author for author in following
+                if friends(current_author, author)
+            ]
 
-    # Mutual followers = friends
-    friends = following & current_author.followers.all()
+            entries = Entry.objects.exclude(
+                visibility=Entry.Visibility.DELETED
+            ).filter(
+                Q(visibility=Entry.Visibility.PUBLIC) |
+                Q(visibility=Entry.Visibility.UNLISTED, author__in=following) |
+                Q(visibility=Entry.Visibility.FRIENDS, author__in=friend_authors) |
+                Q(author=current_author)
+            ).order_by('-published')
 
-    entries = Entry.objects.exclude(
-        visibility=Entry.Visibility.DELETED
-    ).filter(
-        Q(visibility=Entry.Visibility.PUBLIC) |
-        Q(visibility=Entry.Visibility.UNLISTED, author__in=following) |
-        Q(visibility=Entry.Visibility.FRIENDS, author__in=friends) |
-        Q(author=current_author)
-    ).order_by('-published')
+        except Author.DoesNotExist:
+            entries = Entry.objects.filter(
+                visibility=Entry.Visibility.PUBLIC
+            ).order_by('-published')
+            current_author = None
+    else:
+        # Not logged in - only public entries
+        entries = Entry.objects.filter(
+            visibility=Entry.Visibility.PUBLIC
+        ).order_by('-published')
+        current_author = None
 
     for entry in entries:
         if entry.contentType == "text/markdown":

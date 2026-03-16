@@ -8,41 +8,35 @@
 
 <div class="page-header">
   <h2>My Stream</h2>
+
+  {% if current_author %}
+    <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
+  {% endif %}
 </div>
 
 {% if entries %}
   {% for entry in entries %}
     <div class="stream-entry-card entry-card" data-url="{% url 'distribution:entry-detail' entry.author.serial entry.serial %}">
       <div class="entry-meta">
-        
         <author-name data-name="{{ entry.author.displayName }}" data-url="{{ entry.author.web }}"></author-name>
-        
         <span class="entry-meta-right">{{ entry.published|date:"M d, Y" }}</span>
       </div>
       
       <h3 class="entry-title" style="cursor: pointer; width:fit-content;">{{ entry.title }}</h3>
 
       {% if entry.contentType == "image/png;base64" %}
-          <img
-            src="data:image/png;base64,{{ entry.content }}"
-            alt="{{ entry.title }}"
-            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-          />
-        {% elif entry.contentType == "image/jpeg;base64" %}
-          <img
-            src="data:image/jpeg;base64,{{ entry.content }}"
-            alt="{{ entry.title }}"
-            style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-          />
+        <img src="data:image/png;base64,{{ entry.content }}" alt="{{ entry.title }}" style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"/>
+      {% elif entry.contentType == "image/jpeg;base64" %}
+        <img src="data:image/jpeg;base64,{{ entry.content }}" alt="{{ entry.title }}" style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"/>
+      {% else %}
+        {% if entry.contentType == "text/markdown" %}
+          <div class="entry-content" style="white-space: normal;">
+            {{ entry.rendered_content|safe }}
+          </div>
         {% else %}
-          {% if entry.contentType == "text/markdown" %}
-            <div class="entry-content" style="white-space: normal;">
-              {{ entry.rendered_content|safe }}
-            </div>
-          {% else %}
-            <p class="entry-content">{{ entry.content }}</p>
-          {% endif %}
-        {% endif %} 
+          <p class="entry-content">{{ entry.content }}</p>
+        {% endif %}
+      {% endif %} 
     </div>
   {% endfor %}
 
@@ -52,11 +46,9 @@
 
       event_cards.forEach(card => {
         card.addEventListener('click', (e) => {
-          // If we clicked on an author name don't redirect
           if (e.target.closest('author-name') || e.target.closest('a')) {
             return;
           }
-          
           const url = card.dataset.url;
           if (url) {
             window.location.href = url;
@@ -66,7 +58,11 @@
     });
   </script>
 {% else %}
-  <p class="empty-message">Nothing here yet! Follow some authors to see their posts.</p>
+  {% if current_author %}
+    <p class="empty-message">Nothing here yet! Follow some authors to see their posts.</p>
+  {% else %}
+    <p class="empty-message">No public entries yet! <a href="{% url 'distribution:login' %}">Log in</a> to see more.</p>
+  {% endif %}
 {% endif %}
 
 {% endblock %}
