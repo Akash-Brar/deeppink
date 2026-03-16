@@ -95,7 +95,6 @@ class Entry(models.Model):
         return f"{self.title} by {self.author.displayName}"
 
 
-
 class Comment(models.Model):
     id = models.URLField(primary_key=True, max_length=500, blank=True)
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
@@ -224,3 +223,24 @@ class Message(models.Model):
     node = models.ForeignKey(RemoteNode, on_delete=models.CASCADE, related_name='+')
 
     payload = models.JSONField(default=dict)
+
+class EntryDelivery(models.Model):
+    """
+    Records remote recipients that have successfully received a copy of an entry.
+    This gives us a stable resend target list for later edits/deletes.
+    """
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="deliveries")
+    recipient_id = models.URLField(max_length=500)
+    recipient_host = models.URLField(max_length=500)
+    delivered_at = models.DateTimeField(auto_now_add=True)
+    last_attempt_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("entry", "recipient_id")
+        indexes = [
+            models.Index(fields=["recipient_id"]),
+        ]
+
+    def __str__(self):
+        return f"{self.entry_id} -> {self.recipient_id}"
+

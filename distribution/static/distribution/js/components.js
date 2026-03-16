@@ -33,8 +33,8 @@ class FollowButton extends HTMLElement {
 
         // Handlers for all the different types of actions
         const onFollow = async () => {
-            const res = await fetch(`/api/authors/${foreign_author_serial}/inbox/`, {
-                method: 'POST',
+            const res = await fetch(`/api/authors/${author_serial}/following/${encodeURIComponent(foreign_author_id)}`, {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
                 body: JSON.stringify({ type: "follow" })
             });
@@ -47,7 +47,10 @@ class FollowButton extends HTMLElement {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': token }
             });
-            if (res.ok) setStatus('Follow');
+            if (res.ok) {
+                const theyFollowUs = await checkIfTheyFollowUs();
+                setStatus(theyFollowUs ? 'Follow Back' : 'Follow');
+            }
             else console.error(`Error unfollowing ${foreign_author_id}. Status: ${res.status}`);
         };
 
@@ -74,7 +77,7 @@ class FollowButton extends HTMLElement {
 
         // Helper to check if  the profile author person is currently following us
         const checkIfTheyFollowUs = async () => {
-            const res = await fetch(`/api/authors/${foreign_author_serial}/following/${encodeURIComponent(author_data.id)}`);
+            const res = await fetch(`/api/authors/${author_serial}/followers/${encodeURIComponent(foreign_author_id)}`);
             return res.ok; // 200 = they follow us, 404 = they don't
         };
 
@@ -115,16 +118,15 @@ class FollowButton extends HTMLElement {
                 `;
                 this.querySelector('.accept-btn').addEventListener('click', onAccept);
                 this.querySelector('.deny-btn').addEventListener('click', onDeny);
-            } else if (status === 'Friends') {
-                this.innerHTML = `<button class="btn follow-button btn-muted" disabled>Friends ✓</button>`;
             } else {
                 const label = status || 'Follow';
-                this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' ? ' btn-muted' : ''}">${label}</button>`;
+                this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' || status === 'Friends' ? ' btn-muted' : ''}">${label}</button>`;
                 const handler = {
                     'Follow': onFollow,
                     'Follow Back': onFollow,
                     'Unfollow': onUnfollow,
                     'Unsend Request': onUnsendRequest,
+                    'Friends': onUnfollow
                 }[status] ?? onFollow;
                 this.querySelector('.follow-button').addEventListener('click', handler);
             }
@@ -143,6 +145,7 @@ class LikeButton extends HTMLElement {
         const token = document.body.dataset.csrf_token;
         const serial = document.body.dataset.serial;
         const author_serial = this.dataset.author_serial;
+        const entry_id = this.dataset.entry_id;
 
         this.innerHTML = `
             <button id="likeBtn" class="btn like-btn">
@@ -163,14 +166,14 @@ class LikeButton extends HTMLElement {
                 <span id="likeCount">0</span>
             </button>
         `;
-        
+
         const likeCountEl = this.querySelector("#likeCount");
         const likeBtn = this.querySelector("#likeBtn");
-        
+
         // Load Likes
-        const likes = async function() {
+        const likes = async function () {
             const likesRes = await fetch(
-                `${url}/likes/?page=1&size=50`,
+                `${url}?page=1&size=50`,
                 {
                     headers: {
                         'Content-Type': 'application/json',
@@ -188,10 +191,10 @@ class LikeButton extends HTMLElement {
             }
         }
 
-          // Check if we have liked
-        const liked = async function() {
+        // Check if we have liked
+        const liked = async function () {
             const likedRes = await fetch(
-                `${url}/likes/${serial}`,
+                `${url}${serial}`,
                 {
                     headers: {
                         'Content-Type': 'application/json',
@@ -216,27 +219,26 @@ class LikeButton extends HTMLElement {
         }
 
         likeBtn.addEventListener("click", async () => {
-             if (likeBtn.classList.contains('liked')) return;
-             try {
-               const payload = {
-                 type: "like",
-                 object_url: url
-               };
-               const res = await fetch(`/api/authors/${author_serial}/inbox/`, {
-                 method: 'POST',
-                 headers: {
-                   'Content-Type': 'application/json',
-                   'X-CSRFToken': token
-                 },
-                 body: JSON.stringify(payload)
-               });
-               
-               if(res.ok) {
-                 likeCountEl.textContent = `${parseInt(likeCountEl.textContent.replace(/[()]/g, '')) + 1}`;
-                 likeBtn.classList.add("liked");
-               }
-             } catch(e) { console.error("Like failed", e); }
-             finally { likeBtn.disabled = false; }
+            if (likeBtn.classList.contains('liked')) return;
+            try {
+                const payload = {
+                    object: entry_id
+                };
+                const res = await fetch(`/api/authors/${author_serial}/liked/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': token
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    likeCountEl.textContent = `${parseInt(likeCountEl.textContent.replace(/[()]/g, '')) + 1}`;
+                    likeBtn.classList.add("liked");
+                }
+            } catch (e) { console.error("Like failed", e); }
+            finally { likeBtn.disabled = false; }
         });
     }
 }
@@ -257,7 +259,7 @@ class BurgerMenu extends HTMLElement {
             console.error("BurgerMenu Error: 'items' must be a Record object.");
             return;
         }
-        
+
         for (const [key, func] of Object.entries(record)) {
             if (typeof func !== 'function') {
                 console.error(`ActionMenu Error: The value for '${key}' must be a function.`);
@@ -321,15 +323,14 @@ class CommentSection extends HTMLElement {
                 <button type="submit" class="btn">Post Comment</button>
                 </form>
                 <br>
-                ${
-                    authenticated === 'True' ?
-                    `<div id="commentsList" class="comments-list">
+                ${authenticated === 'True' ?
+                `<div id="commentsList" class="comments-list">
                         <!-- Comments will be injected here -->
                         <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
                     </div>`
-                    :
-                    `<p class="comment-login-msg">You must be logged in to post a comment.</p>`  
-                }
+                :
+                `<p class="comment-login-msg">You must be logged in to post a comment.</p>`
+            }
             </div>
         `;
 
@@ -353,86 +354,86 @@ class CommentSection extends HTMLElement {
                 toggleBtn.textContent = 'Show Comments';
             }
         });
-        
+
         const token = document.body.dataset.csrf_token;
         const authorSerial = this.dataset.author_serial;
-        const entryId = this.dataset.entry_id;
+        const entry_id = this.dataset.entry_id;
         const entrySerial = this.dataset.entry_serial;
 
-    // Fetch likes and comments for initial laod and reloads
+        // Fetch likes and comments for initial laod and reloads
         async function loadInteractions() {
             try {
                 // Load Comments
                 const commentsRes = await fetch(`/api/authors/${authorSerial}/entries/${entrySerial}/comments/?page=1&size=50`);
                 if (commentsRes.ok) {
-                const commentsData = await commentsRes.json();
-                commentCountEl.textContent = commentsData.count || 0;
-                
-                if (commentsData.count > 0 && commentsData.src && commentsData.src.length > 0) {
-                    noCommentsMsg.style.display = "none";
-                    commentsList.innerHTML = "";
-                    commentsData.src.forEach(c => {
-                        const commentDiv = document.createElement("div");
-                        commentDiv.className = "notification";
-                        const pDate = new Intl.DateTimeFormat('en-US', {
-                        month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: true
-                        }).format(new Date(c.published));
-                        
-                        commentDiv.innerHTML = `
+                    const commentsData = await commentsRes.json();
+                    commentCountEl.textContent = commentsData.count || 0;
+
+                    if (commentsData.count > 0 && commentsData.src && commentsData.src.length > 0) {
+                        noCommentsMsg.style.display = "none";
+                        commentsList.innerHTML = "";
+                        commentsData.src.forEach(c => {
+                            const commentDiv = document.createElement("div");
+                            commentDiv.className = "notification";
+                            const pDate = new Intl.DateTimeFormat('en-US', {
+                                month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: true
+                            }).format(new Date(c.published));
+
+                            commentDiv.innerHTML = `
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <strong>${c.author.displayName}</strong>
                             <p class="timestamp" style="margin: 0; font-size: 0.8em;">${pDate}</p>
                         </div>
                         <p style="margin-top: 8px;">${c.comment}</p>
                         `;
-                        commentsList.appendChild(commentDiv);
-                    });
+                            commentsList.appendChild(commentDiv);
+                        });
+                    }
                 }
-                }
-            } catch(e) { console.error("Error loading interactions", e); }
+            } catch (e) { console.error("Error loading interactions", e); }
         }
-        
+
         // Submit Comment
         if (commentForm) {
             commentForm.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const text = commentContent.value.trim();
-                if(!text) return;
-                
+                if (!text) return;
+
                 const submitBtn = commentForm.querySelector("button[type=submit]");
                 submitBtn.disabled = true;
-                
+
                 try {
                     const payload = {
-                        type: "comment",
-                        summary: text,
-                        object_url: entryId
+                        entry: entry_id,
+                        comment: text,
+                        contentType: 'text/markdown'
                     };
-                    
-                    const res = await fetch(`/api/authors/${authorSerial}/inbox/`, {
+
+                    const res = await fetch(`/api/authors/${authorSerial}/commented/`, {
                         method: 'POST',
                         headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': token
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': token
                         },
                         body: JSON.stringify(payload)
                     });
-                    
-                    if(res.ok) {
+
+                    if (res.ok) {
                         commentContent.value = "";
                         showToast("Comment Posted!", 2000);
                         loadInteractions(); // Reload to show the new comment
                     } else {
                         showToast("Failed to post comment.");
                     }
-                } catch(e) {
+                } catch (e) {
                     console.error("Comment failed", e);
                 } finally {
                     submitBtn.disabled = false;
                 }
             });
         }
-        
+
         // Initial load
         loadInteractions();
     }

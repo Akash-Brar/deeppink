@@ -20,8 +20,6 @@ urlpatterns = [
 
     path('', views.stream_view, name='home'),
 
-    path("authors/<uuid:author_serial>/entries/<uuid:entry_serial>/", views.entry_detail_page, name="entry-detail-page"),
-
     path("images/upload/", views.image_upload_page, name="image-upload-page"),
     path("images/<uuid:serial>/delete/", views.delete_hosted_image_page, name="delete-hosted-image-page"),
 

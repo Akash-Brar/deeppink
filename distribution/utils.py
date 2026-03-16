@@ -1,7 +1,7 @@
 import requests
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
-from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry
+from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery
 from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
 
 CONTENT_SERIALIZER_MAP = {
@@ -49,7 +49,7 @@ def send(host, target_url, payload):
 def friends(author_a: Author, author_b: Author) -> bool:
     afb = author_b in author_a.followers.all()
     bfa = author_a in author_b.followers.all()
-    return afb and bfa
+    return (afb and bfa) or (author_a == author_b)
 
 def following(author_a: Author, author_b: Author) -> bool:
     return author_a in author_b.followers.all()
@@ -62,29 +62,145 @@ def status(author_a: Author, author_b: Author) -> str:
     has_request = FollowRequest.objects.filter(actor=author_b, object=author_a).exists()
     return "Friends" if is_friend else "HANDLE" if has_request else "Unfollow" if is_following else "Unsend Request" if made_request else "Follow Back" if is_followed else "Follow"
 
-def push_entry_to_followers(entry: Entry, prev_status: Entry.Visibility = None):
-    author = entry.author
-    visibility = entry.visibility
-    if visibility == Entry.Visibility.PUBLIC or visibility == Entry.Visibility.UNLISTED:
-        recipients = author.followers.all()
-    elif visibility == Entry.Visibility.FRIENDS:
-        recipients = [f for f in author.followers.all() if friends(author, f)]
-    elif visibility == Entry.Visibility.DELETED:
-        if prev_status == Entry.Visibility.FRIENDS:
-            recipients = [f for f in author.followers.all() if friends(author, f)]
-        else:
-            recipients = author.followers.all()
-    else:
+def _inbox_url_for_author_id(author_id: str) -> str:
+    return f"{author_id.rstrip('/')}/inbox"
+
+
+def entry_recipients_for_visibility(author: Author, visibility: Entry.Visibility):
+    if visibility in {Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED}:
+        return author.followers.all()
+    if visibility == Entry.Visibility.FRIENDS:
+        return [follower for follower in author.followers.all() if friends(author, follower)]
+    return []
+
+
+def current_entry_recipients(entry: Entry):
+    return entry_recipients_for_visibility(entry.author, entry.visibility)
+
+
+def current_remote_entry_recipients(entry: Entry):
+    return [recipient for recipient in current_entry_recipients(entry) if recipient.remote]
+
+
+def current_local_entry_recipients(entry: Entry):
+    return [recipient for recipient in current_entry_recipients(entry) if not recipient.remote]
+
+
+def record_entry_delivery_target(entry: Entry, recipient_id: str, recipient_host: str):
+    delivery, _ = EntryDelivery.objects.update_or_create(
+        entry=entry,
+        recipient_id=recipient_id,
+        defaults={"recipient_host": recipient_host},
+    )
+    return delivery
+
+
+def record_entry_delivery(entry: Entry, recipient: Author):
+    if not recipient.remote:
+        return None
+    return record_entry_delivery_target(entry, recipient.id, recipient.host)
+
+
+def historical_entry_delivery_targets(entry: Entry):
+    return {
+        delivery.recipient_id: delivery.recipient_host
+        for delivery in entry.deliveries.all()
+    }
+
+
+def previous_remote_entry_targets(entry: Entry, prev_status: Entry.Visibility = None):
+    """
+    Returns the remote authors who have already received this entry.
+    For anything made before this model, we try to infer it from previous visibility
+    """
+    recorded_targets = historical_entry_delivery_targets(entry)
+    if recorded_targets:
+        return recorded_targets
+
+    if prev_status is None:
+        return {}
+
+    fallback_recipients = entry_recipients_for_visibility(entry.author, prev_status)
+    return {
+        recipient.id: recipient.host
+        for recipient in fallback_recipients
+        if recipient.remote
+    }
+
+
+def send_entry_to_remote_target(entry: Entry, recipient_id: str, recipient_host: str):
+    success = send(recipient_host, _inbox_url_for_author_id(recipient_id), serialize(entry))
+    if success:
+        record_entry_delivery_target(entry, recipient_id, recipient_host)
+    return success
+
+
+def send_entry_to_remote_recipient(entry: Entry, recipient: Author):
+    return send_entry_to_remote_target(entry, recipient.id, recipient.host)
+
+
+def notify_local_entry_recipient(entry: Entry, recipient: Author):
+    return Notification.objects.create(recipient=recipient, content=entry)
+
+
+def push_entry_to_current_audience(entry: Entry, notify_local: bool = True):
+    for recipient in current_remote_entry_recipients(entry):
+        send_entry_to_remote_recipient(entry, recipient)
+
+    if not notify_local:
         return
 
-    entry_data = serialize(entry)
+    for recipient in current_local_entry_recipients(entry):
+        notify_local_entry_recipient(entry, recipient)
 
-    for follower in recipients:
-        if follower.remote:
-            target_url = f"{follower.id.rstrip('/')}/inbox"
-            send(follower.host, target_url, entry_data)
-        else:
-            Notification.objects.create(
-                recipient=follower,
-                content=entry
-            )
+
+def push_entry_edit_to_audience(entry: Entry, prev_status: Entry.Visibility = None, notify_local: bool = True):
+    """
+    Pushes the entry to anyone who should get it now plus anyone who already received a notification for it
+    """
+    remote_targets = previous_remote_entry_targets(entry, prev_status)
+
+    for recipient in current_remote_entry_recipients(entry):
+        remote_targets[recipient.id] = recipient.host
+
+    for recipient_id, recipient_host in remote_targets.items():
+        send_entry_to_remote_target(entry, recipient_id, recipient_host)
+
+    if not notify_local:
+        return
+
+    for recipient in current_local_entry_recipients(entry):
+        notify_local_entry_recipient(entry, recipient)
+
+
+def push_entry_delete_to_audience(entry: Entry, prev_status: Entry.Visibility = None):
+    """
+    Sends a deleted entry notification to everyone who previously got notified of this entry
+    """
+    for recipient_id, recipient_host in previous_remote_entry_targets(entry, prev_status).items():
+        send_entry_to_remote_target(entry, recipient_id, recipient_host)
+
+
+def push_entry_to_followers(entry: Entry, prev_status: Entry.Visibility = None):
+    """
+    Make sure the new recording is compatible with what we had before.
+    """
+    if entry.visibility == Entry.Visibility.DELETED:
+        push_entry_delete_to_audience(entry, prev_status)
+    elif prev_status is None:
+        push_entry_to_current_audience(entry)
+    else:
+        push_entry_edit_to_audience(entry, prev_status)
+
+def can_view_entry(user, entry):
+    if user.is_authenticated and user.is_staff:
+        return True
+    if entry.visibility == Entry.Visibility.PUBLIC:
+        return True
+    if entry.visibility == Entry.Visibility.UNLISTED:
+        return True
+    if entry.visibility == Entry.Visibility.FRIENDS:
+        if not user.is_authenticated or not hasattr(user, "author"):
+            return False
+        return user.author == entry.author or friends(entry.author, user.author)
+    return False  # DELETED

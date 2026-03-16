@@ -22,8 +22,9 @@ from commonmark import commonmark
 from django.contrib import messages
 from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
+from django.contrib.contenttypes.models import ContentType
 
-from .utils import serialize, serializer, send, friends, status, push_entry_to_followers, following
+from .utils import serialize, serializer, send, friends, status, push_entry_to_followers, following, can_view_entry
 from urllib.parse import unquote
 
 ALLOWED_CONTENT_TYPES = [
@@ -390,7 +391,7 @@ def inbox_api(request, recipient_serial):
 
         # If there is not author or actor in the payload,
         # it has to be our frontend
-
+        # This is not to be used anymore
         if 'author' not in data and 'actor' not in data:
 
             author = request.user.author
@@ -748,9 +749,6 @@ def following_api(request, author_serial, foreign_author_fqid):
         
     if request.method == 'PUT':
         if foreign_author in author.following.all():
-             return Response({"message": "Already following"}, status=200)
-
-        if foreign_author in author.following.all():
             return Response({'error':'You are already following this author.'}, status=409)
         
         follow_request, created = FollowRequest.objects.get_or_create(
@@ -809,8 +807,11 @@ def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
         return Response({"error": "Permission denied"}, status=403)
 
     foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+    fol_req = FollowRequest.objects.filter(actor=author, object=foreign_author)
+    type = ContentType.objects.get_for_model(FollowRequest)
+    deleted_count, _ = Notification.objects.filter(content_type=type, object_id=fol_req.first().id).delete()
 
-    deleted_count, _ = FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
+    deleted_count, _ = fol_req.delete()
     if deleted_count == 0:
         return Response({"error": "No pending follow request found."}, status=404)
 
@@ -1077,7 +1078,7 @@ def entry_comments_api(request, author_serial, entry_serial):
         include_like_src = False
         if request.user.is_authenticated and hasattr(request.user, 'author'):
             request_author = request.user.author
-            include_like_src = (request_author == author) or friends(author, request_author)
+            if not friends(author, request_author): return Response(status=404)
 
     if request.method == "GET":
         page = 0
@@ -1124,18 +1125,8 @@ def entry_likes_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
 
-    # likes.src should be sent for PUBLIC and UNLISTED entries
-    if entry.visibility not in ["PUBLIC", "UNLISTED"]:
-        # still return metadata, but empty src to avoid leaking
-        return Response({
-            "type": "likes",
-            "web": entry.web,
-            "id": f"{entry.id}/likes",
-            "page_number": 1,
-            "size": 10,
-            "count": 0,
-            "src": [],
-        })
+    if entry.visibility == Entry.Visibility.DELETED or (entry.visibility == Entry.Visibility.FRIENDS and (not request.user.is_authenticated or not friends(author, request.user.author))):
+        return Response(status=404)
 
     page = 0
     size = 0
@@ -1175,16 +1166,8 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
     comment = get_object_or_404(Comment, entry=entry, id=unquote(comment_fqid))
 
-    if entry.visibility not in ["PUBLIC", "UNLISTED"]:
-        return Response({
-            "type": "likes",
-            "web": comment.web or entry.web,
-            "id": f"{comment.id}/likes",
-            "page_number": 1,
-            "size": 50,
-            "count": 0,
-            "src": [],
-        })
+    if entry.visibility == Entry.Visibility.DELETED or (entry.visibility == Entry.Visibility.FRIENDS and (not request.user.is_authenticated or not friends(author, request.user.author))):
+        return Response(status=404)
 
     page = 0
     size = 0
@@ -1217,13 +1200,42 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
         "src": src,
     })
 
-@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes made by this author.")
-@api_view(["GET"])
+@extend_schema(methods=['GET', 'POST'], responses=LikeSerializer(many=True), description="Get a list of likes made by this author.")
+@api_view(["GET", 'POST'])
 def liked_list_api(request, author_serial):
     """
     GET: a list of likes by AUTHOR_SERIAL
     """
-    author = get_object_or_404(Author, serial=author_serial)
+    author = request.user.author
+
+    if request.method == "POST":
+        object_id = request.data.get("object", "")
+
+        if not object_id: return Response({"error":"object required"}, status=400)
+
+        # Stop duplicate liking
+        if Like.objects.filter(object_url=object_id, author=author): return Response(status=409)
+
+        entry_exists = Entry.objects.filter(id=object_id).exists()
+        comment_exists = Comment.objects.filter(id=object_id).exists()
+
+        if not entry_exists and not comment_exists: return Response(status=404)
+
+        like = Like.objects.create(object_url=object_id, author=request.user.author)
+
+        if entry_exists:
+            entry = Entry.objects.get(id=object_id)
+            if not can_view_entry(author, entry): return Response(status=404)
+            foreign_author = entry.author
+        else:
+            comment = Comment.objects.get(id=object_id)
+            if not can_view_entry(author, comment.entry): return Response(status=404)
+            foreign_author = comment.entry.author
+        
+        if foreign_author.remote: send(foreign_author.host, f"{foreign_author.id.rstrip('/')}/inbox/", serialize(like))
+
+        return Response(serialize(like), status=201)
+
     qs = Like.objects.filter(author=author).order_by("-published")
     
     page = 0
@@ -1311,11 +1323,13 @@ def commented_list_api(request, author_serial):
             return Response({"error": "comment is required"}, status=400)
             
         if not entry_id:
-            return Response({"error": "object/object_url is required"}, status=400)
+            return Response({"error": "entry is required"}, status=400)
             
         entry = Entry.objects.filter(id=entry_id).first()
         if not entry:
             return Response({"error": "Target entry not found"}, status=404)
+        
+        if entry.visibility == Entry.Visibility.FRIENDS and not friends(commenter, entry.author): return Response(status=403)
             
         comment = Comment.objects.create(
             author=commenter,
@@ -1515,55 +1529,6 @@ def my_entries_view(request):
         'current_author': current_author
     })
 
-#FUCKING SHITTY FUNCTIONS FUCK THIS FUCKING FUNCTION FUCK IF ANYONE TOUCHES MY SECTION AGAIN FUCK YOU I WILL KILL YOU
-# @login_required(login_url='/login/')
-# def delete_entry_view(request, author_serial, entry_serial):
-#     author = get_object_or_404(Author, serial=author_serial)
-#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
-
-#     # Only the author can delete their own entry
-#     if request.user != author.user:
-#         raise Http404
-
-#     entry.visibility = Entry.Visibility.DELETED
-#     entry.save()
-
-#     return redirect('distribution:my-entries')
-
-
-# @login_required(login_url='/login/')
-# def edit_entry_view(request, author_serial, entry_serial):
-#     author = get_object_or_404(Author, serial=author_serial)
-#     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
-
-#     # Only the author can edit their own entry
-#     if request.user != author.user:
-#         raise Http404
-
-#     if request.method == 'POST':
-#         form = EntryForm(request.POST)
-#         if form.is_valid():
-#             entry.title = form.cleaned_data['title']
-#             entry.description = form.cleaned_data['description']
-#             entry.content = form.cleaned_data['content']
-#             entry.contentType = form.cleaned_data['contentType']
-#             entry.visibility = form.cleaned_data['visibility']
-#             entry.save()
-#             return redirect('distribution:my-entries')
-#     else:
-#         # Pre-fill form with existing entry data
-#         form = EntryForm(initial={
-#             'title': entry.title,
-#             'description': entry.description,
-#             'content': entry.content,
-#             'contentType': entry.contentType,
-#             'visibility': entry.visibility,
-#         })
-
-#     return render(request, 'distribution/edit_entry.html', {
-#         'form': form,
-#         'entry': entry
-#     })
 def _require_staff(request):
     return request.user.is_authenticated and request.user.is_staff
 
@@ -1691,6 +1656,8 @@ def entry_image_api(request, author_serial, entry_serial):
 
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
+
+    if entry.visibility == Entry.Visibility.FRIENDS and (not request.user.is_authenticated or not friends(request.user.author, author)): return Response(status=404)
 
     if entry.contentType == Entry.ContentType.PNG:
         mime = 'image/png'
