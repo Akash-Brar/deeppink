@@ -180,7 +180,7 @@ SECURE_CSP = {
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
     
     # Allow images from server and raw base64 data strings
-    "img-src": [CSP.SELF, "data:"], 
+    "img-src": [CSP.SELF, "data:", "https:"], 
 }
 
 # XSS protection

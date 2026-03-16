@@ -67,8 +67,8 @@ class Entry(models.Model):
     description = models.TextField(blank=True)
     contentType = models.CharField(max_length=50, choices=ContentType.choices, default=ContentType.PLAIN)
     content = models.TextField()
-    published = models.DateTimeField(default=timezone.now)
-    visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC)
+    published = models.DateTimeField(default=timezone.now, db_index=True)
+    visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
 
