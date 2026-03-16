@@ -248,6 +248,46 @@ ul {
     color: var(--text-muted);
 }
 
+.comment-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.comment-like-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 1rem;
+    justify-content: flex-start;
+}
+
+.comment-like-btn:hover {
+    background: transparent;
+    box-shadow: none;
+}
+
+.comment-like-btn .heart-icon {
+    height: 1rem;
+    width: 1rem;
+}
+
+.comment-like-btn.liked,
+.comment-like-btn.liked .heart-icon {
+    color: var(--secondary-color);
+}
+
+.comment-delete-btn {
+    margin-left: auto;
+}
+
 /* ==== Global Navigation Bar ==== */
 .navbar {
     position: sticky;

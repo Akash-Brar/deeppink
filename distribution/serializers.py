@@ -147,6 +147,7 @@ class URLToEntryField(serializers.RelatedField):
 
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
+    serial = serializers.UUIDField(read_only=True)  # For comment liking and deleting. Should hopefully get ignored by other nodes
     author = AuthorSerializer(read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
     entry = URLToEntryField(queryset=Entry.objects.all()) # Custom field here to go from Entry to FQID and FQID to Entry
@@ -165,8 +166,8 @@ class CommentSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Comment
-        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'entry', 'web', 'likes']
-        read_only_fields = ['id', 'published', 'author']
+        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'serial', 'entry', 'web', 'likes']
+        read_only_fields = ['id', 'serial', 'published', 'author']
     
     def get_type(self, obj):
         return "comment"
