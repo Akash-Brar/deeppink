@@ -9,8 +9,10 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from drf_spectacular.utils import extend_schema #this is so swagger can understand the serializers
+from drf_spectacular.utils import extend_schema, inline_serializer #this is so swagger can understand the serializers
+from drf_spectacular.types import OpenApiTypes
 from rest_framework.permissions import IsAuthenticated
+from rest_framework import serializers as drf_serializers
 from .serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
 from django.shortcuts import get_object_or_404
 from .external_api import sync_github_activity
@@ -347,8 +349,12 @@ def entry_detail_api(request, serial):
         return Response(status=204)
 
 @extend_schema(methods=['GET'], responses=NotificationSerializer(many=True), description="Get all notifications in the author's inbox.")
-@extend_schema(methods=['POST'], responses={201: NotificationSerializer, 400:None}, description="Send a Follow, Like, Post, or Comment to the inbox.")
-@extend_schema(methods=['DELETE'], responses={204: None}, description="Clear the inbox.")
+@extend_schema(
+    methods=['POST'],
+    responses={201: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT},
+    description="Send a Follow, Like, Post, or Comment to the inbox.",
+)
+@extend_schema(methods=['DELETE'], request=None, responses={204: None}, description="Clear the inbox.")
 @api_view(['POST', 'GET', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def inbox_api(request, recipient_serial):
@@ -643,8 +649,8 @@ def follower_list_api(request, author_serial):
     }, status=200)
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if a specific foreign author is a follower.")
-@extend_schema(methods=['PUT'], responses={200: None}, description="Accept a foreign author as a follower.")
-@extend_schema(methods=['DELETE'], responses={200: None}, description="Remove a foreign author as a follower.")
+@extend_schema(methods=['PUT'], request=None, responses={200: None}, description="Accept a foreign author as a follower.")
+@extend_schema(methods=['DELETE'], request=None, responses={200: None}, description="Remove a foreign author as a follower.")
 @api_view(["GET", "PUT", "DELETE"])
 def follow_response_api(request, author_serial, foreign_author_fqid):
     """
@@ -725,8 +731,8 @@ def following_list_api(request, author_serial):
     }, status=200)
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if author_serial is following foreign_author.")
-@extend_schema(methods=['PUT'], responses={200: None, 201: None}, description="Generates a follow request to foreign_author.")
-@extend_schema(methods=['DELETE'], responses={204: None}, description="Unfollows foreign_author.")
+@extend_schema(methods=['PUT'], request=None, responses={200: None, 201: None}, description="Generates a follow request to foreign_author.")
+@extend_schema(methods=['DELETE'], request=None, responses={204: None}, description="Unfollows foreign_author.")
 @api_view(["GET", "PUT", "DELETE"])
 def following_api(request, author_serial, foreign_author_fqid):
     """
@@ -1215,7 +1221,22 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
         "src": src,
     })
 
-@extend_schema(methods=['GET', 'POST'], responses=LikeSerializer(many=True), description="Get a list of likes made by this author.")
+@extend_schema(
+    methods=['GET'],
+    responses=OpenApiTypes.OBJECT,
+    description="Get a paginated list of likes made by this author.",
+)
+@extend_schema(
+    methods=['POST'],
+    request=inline_serializer(  # Found this serializer thinig to be able to make custom request formats
+        name="LikeCreateRequest",
+        fields={
+            "object": drf_serializers.CharField(),
+        },
+    ),
+    responses={201: LikeSerializer, 400: OpenApiTypes.OBJECT},
+    description="Create a like for an entry or comment on behalf of this author.",
+)
 @api_view(["GET", 'POST'])
 def liked_list_api(request, author_serial):
     """
@@ -1688,6 +1709,15 @@ def base64_to_data_url(content_type, b64_string):
     """
     return f"data:{content_type};base64,{b64_string}"
 
+@extend_schema(
+    methods=['GET'],
+    responses={
+        (200, 'image/png'): OpenApiTypes.BINARY,
+        (200, 'image/jpeg'): OpenApiTypes.BINARY,
+        404: None,
+    },
+    description="Return the raw binary image content for an image entry.",
+)
 @api_view(["GET"])
 def entry_image_api(request, author_serial, entry_serial):
     """
@@ -1775,6 +1805,15 @@ def hosted_image_detail_api(request, serial):
     hosted.delete()
     return Response(status=204)
 
+@extend_schema(
+    methods=['GET'],
+    responses={
+        (200, 'image/png'): OpenApiTypes.BINARY,
+        (200, 'image/jpeg'): OpenApiTypes.BINARY,
+        500: OpenApiTypes.OBJECT,
+    },
+    description="Serve the raw image bytes for a hosted image.",
+)
 @api_view(["GET"])
 def hosted_image_content_api(request, serial):
     """Serve the raw image content for a hosted image"""

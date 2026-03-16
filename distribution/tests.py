@@ -1623,3 +1623,129 @@ class InboxAPITest(APITestCase):
         res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data['type'], 'comment')
+
+class MissingAPIEndpointTests(APITestCase):
+    """
+    Sorry, I was cutting it a bit close so I just made a new test class instead of inserting them into existing ones.
+    I'll clean it up after for sure!
+    """
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="missing_u1", password="password123")
+        self.user2 = User.objects.create_user(username="missing_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="Missing Author 1"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="Missing Author 2"
+        )
+
+        # follow relations
+        self.author1.followers.add(self.author2)
+        self.author1.following.add(self.author2)
+        self.follow_request = FollowRequest.objects.create(
+            actor=self.author2, object=self.author1, summary="Req"
+        )
+
+        # objects
+        self.entry = Entry.objects.create(
+            author=self.author1, title="Test Entry", visibility="PUBLIC", contentType="text/plain", content="txt"
+        )
+        self.img_entry = Entry.objects.create(
+            author=self.author1, 
+            title="Img", 
+            visibility="PUBLIC", 
+            contentType=Entry.ContentType.PNG,  # <-- Use the model constant here
+            content=base64.b64encode(b"fake_image_data").decode("utf-8")
+        )
+        self.comment = Comment.objects.create(author=self.author2, entry=self.entry, comment="Nice!")
+        self.entry_like = Like.objects.create(author=self.author2, object_url=self.entry.id)
+        self.comment_like = Like.objects.create(author=self.author2, object_url=self.comment.id)
+        
+        self.notification = Notification.objects.create(recipient=self.author1, content=self.comment)
+
+    # The following and follower checks
+
+    def test_follower_list_api(self):
+        url = reverse("distribution:follower-list-api", kwargs={"author_serial": self.author1.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "followers")
+
+    def test_following_list_api(self):
+        self.client.login(username="missing_u1", password="password123")
+        url = reverse("distribution:following-list-api", kwargs={"author_serial": self.author1.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "following")
+
+    def test_follow_response_api_get(self):
+        url = reverse("distribution:follower-api", kwargs={"author_serial": self.author1.serial, "foreign_author_fqid": self.author2.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_outbound_follow_request_api_delete(self):
+        self.client.login(username="missing_u2", password="password123")
+        url = reverse("distribution:outbound-follow-request-api", kwargs={"author_serial": self.author2.serial, "foreign_author_fqid": self.author1.id})
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+
+    # entry and comment stuff
+
+    def test_global_entry_detail_api(self):
+        url = reverse("distribution:entry-detail-api", kwargs={"serial": self.entry.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_global_comment_list_api(self):
+        url = reverse("distribution:comment-list-api")
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_global_comment_detail_api(self):
+        url = reverse("distribution:comment-detail-api", kwargs={"serial": self.comment.serial})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    # likes
+
+    def test_entry_like_check_api(self):
+        self.client.login(username="missing_u2", password="password123")
+        url = reverse("distribution:entry-like-check-api", kwargs={
+            "author_serial": self.author1.serial, 
+            "entry_serial": self.entry.serial, 
+            "actor_serial": self.author2.serial
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_comment_like_check_api(self):
+        self.client.login(username="missing_u2", password="password123")
+        url = reverse("distribution:comment-like-check-api", kwargs={
+            "author_serial": self.author1.serial, 
+            "entry_serial": self.entry.serial, 
+            "comment_fqid": self.comment.id,
+            "actor_serial": self.author2.serial
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+
+    # inbox and images
+
+    def test_inbox_detail_api(self):
+        self.client.login(username="missing_u1", password="password123")
+        url = reverse("distribution:inbox-detail-api", kwargs={
+            "recipient_serial": self.author1.serial, 
+            "notification_serial": self.notification.serial
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_entry_image_api(self):
+        url = reverse("distribution:entry-image-api", kwargs={
+            "author_serial": self.author1.serial, 
+            "entry_serial": self.img_entry.serial
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res["Content-Type"], "image/png")
