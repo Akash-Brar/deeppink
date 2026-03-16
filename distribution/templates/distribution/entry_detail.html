@@ -72,7 +72,7 @@
   <div class="interaction-bar">
     <like-button
       data-url="{% url 'distribution:entry-likes-api' entry.author.serial entry.serial %}"
-      data-author_serial="{{ entry.author.serial }}"
+      data-author_serial="{{ request.user.author.serial }}"
       data-entry_id="{{ entry.id }}"
     ></like-button>
   </div>

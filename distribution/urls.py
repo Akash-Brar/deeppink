@@ -71,9 +71,9 @@ urlpatterns = [
     
     path("api/authors/<uuid:author_serial>/commented/", views.commented_list_api, name="commented-list-api"),
     path("api/authors/<uuid:author_serial>/commented/<uuid:comment_serial>/", views.commented_detail_api, name="commented-detail-api"),
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/', api.single_entry_comment_api, name='entry-single-comment-api'),
 
     path('stream/', views.stream_view, name='stream'),
-    path('explore/', views.explore_view, name='explore'),
     path('entries/create/', views.create_entry_view, name='create-entry'),
 
     path('authors/<uuid:author_serial>/entries/<uuid:entry_serial>/', views.entry_detail_view, name='entry-detail'),
@@ -92,6 +92,5 @@ urlpatterns = [
     path('api/entries/<path:entry_fqid>/', api.fqid_entry_api, name='fqid-entry-api'),
     path('api/liked/<path:like_fqid>/', api.fqid_liked_api, name='fqid-liked-api'),
     path('api/commented/<path:comment_fqid>/', api.fqid_commented_api, name='fqid-commented-api'),
-    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/', api.single_entry_comment_api, name='entry-single-comment-api'),
 
 ]

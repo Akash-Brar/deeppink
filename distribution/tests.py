@@ -10,7 +10,7 @@ from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, Comment, HostedImage, Like, Notification, FollowRequest
+from .models import Author, Entry, Comment, HostedImage, Like, Notification, FollowRequest, InboxEntry
 from .serializers import LikeSerializer, AuthorSerializer
 
 from zoneinfo import ZoneInfo
@@ -71,15 +71,16 @@ class BaseAPITest(APITestCase):
         }
         res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertIsInstance(res.data, list)
-        self.assertGreaterEqual(len(res.data), 2)
-        self.assertIn("type", res.data[0])
-        self.assertIn("id", res.data[0])
+        self.assertEqual(res.data["type"], "authors")
+        self.assertGreaterEqual(len(res.data["authors"]), 2)
+        self.assertIn("type", res.data["authors"][0])
+        self.assertIn("id", res.data["authors"][0])
 
-    def test_author_detail_requires_auth(self):
+    def test_author_detail_get_is_public(self):
         url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
-        res = self.client.get(url)  # view checks auth before GET too
-        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["id"], self.author1.id)
 
     def test_author_detail_owner_can_put_multipart(self):
         url = reverse("distribution:author-detail-api", kwargs={"serial": self.author1.serial})
@@ -268,6 +269,9 @@ class StreamTests(APITestCase):
             content="No one should see this",
             visibility="DELETED",
         )
+        InboxEntry.objects.create(recipient=self.author2, entry=self.unlisted_entry)
+        InboxEntry.objects.create(recipient=self.author3, entry=self.unlisted_entry)
+        InboxEntry.objects.create(recipient=self.author3, entry=self.friends_entry)
 
     # -------------------------
     # STREAM
@@ -314,6 +318,22 @@ class StreamTests(APITestCase):
         res = self.client.get(reverse("distribution:stream"))
         self.assertNotContains(res, "Friends Entry")
 
+    def test_stream_hides_stale_friends_delivery_from_non_friend(self):
+        InboxEntry.objects.create(recipient=self.author2, entry=self.friends_entry)
+
+        self.client.login(username="stream_u2", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+
+        self.assertNotContains(res, "Friends Entry")
+
+    def test_stream_hides_stale_unlisted_delivery_from_non_follower(self):
+        InboxEntry.objects.create(recipient=self.author4, entry=self.unlisted_entry)
+
+        self.client.login(username="stream_u4", password="pass12345")
+        res = self.client.get(reverse("distribution:stream"))
+
+        self.assertNotContains(res, "Unlisted Entry")
+
     def test_stream_sorted_most_recent_first(self):
         self.client.login(username="stream_u1", password="pass12345")
         res = self.client.get(reverse("distribution:stream"))
@@ -321,15 +341,15 @@ class StreamTests(APITestCase):
         self.assertLess(content.index("Friends Entry"), content.index("Public Entry"))
 
     # -------------------------
-    # EXPLORE
+    # PUBLIC BROWSE
     # -------------------------
 
-    def test_explore_accessible_without_login(self):
-        res = self.client.get(reverse("distribution:explore"))
+    def test_public_browse_accessible_without_login(self):
+        res = self.client.get(reverse("distribution:stream"))
         self.assertEqual(res.status_code, 200)
 
-    def test_explore_shows_only_public_entries(self):
-        res = self.client.get(reverse("distribution:explore"))
+    def test_public_browse_shows_only_public_entries(self):
+        res = self.client.get(reverse("distribution:stream"))
         self.assertContains(res, "Public Entry")
         self.assertNotContains(res, "Unlisted Entry")
         self.assertNotContains(res, "Friends Entry")
@@ -358,7 +378,7 @@ class StreamTests(APITestCase):
     def test_friends_entry_not_accessible_without_login(self):
         res = self.client.get(reverse("distribution:entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.friends_entry.serial}))
-        self.assertEqual(res.status_code, 404)
+        self.assertEqual(res.status_code, 302)
 
     # -------------------------
     # MY ENTRIES
@@ -422,8 +442,8 @@ class StreamTests(APITestCase):
 
 class EntryShareLinkHTMLTests(TestCase):
     """
-    Tests the HTML entry page used for the Copy Link button.
-    Route: /authors/<author_serial>/entries/<entry_serial>/  (entry-detail-page)
+    Tests the HTML entry page used for entry interaction controls.
+    Route: /authors/<author_serial>/entries/<entry_serial>/  (entry-detail)
     """
     def setUp(self):
         self.user1 = User.objects.create_user(username="u1", password="pass12345")
@@ -470,41 +490,31 @@ class EntryShareLinkHTMLTests(TestCase):
         )
 
    
-    # Test that a PUBLIC entry detail page:
-    # - Returns HTTP 200
-    # - Contains the FQID (entry.id)
-    # - Contains the Copy Link button and required HTML elements
     def test_entry_detail_page_public_renders_and_contains_copy_link_markup(self):
         url = reverse(
-            "distribution:entry-detail-page",
+            "distribution:entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_public.serial},
         )
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
 
-        # Share link should be the web (entry.web)
-        self.assertContains(res, self.entry_public.web)
+        self.assertContains(res, str(self.entry_public.serial))
+        self.assertContains(res, 'id="entry-burger-menu"')
+        self.assertContains(res, "Copy Share Link")
+        self.assertContains(res, "like-button")
+        self.assertContains(res, "comment-section")
 
-        # The button + code element IDs your template uses
-        self.assertContains(res, 'id="shareLink"')
-        self.assertContains(res, 'id="copyLinkBtn"')
-        self.assertContains(res, 'id="copyStatus"')
-
-    # Test that a FRIENDS only entry:
-    # Returns 404 when accessed by an unauthenticated user
     def test_entry_detail_page_friends_not_authenticated_404(self):
         url = reverse(
-            "distribution:entry-detail-page",
+            "distribution:entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_friends.serial},
         )
         res = self.client.get(url)
-        self.assertEqual(res.status_code, 404)
+        self.assertEqual(res.status_code, 302)
 
-    # Test that a DELETED entry:
-    # Returns 404 and cannot be viewed
     def test_entry_detail_page_deleted_404(self):
         url = reverse(
-            "distribution:entry-detail-page",
+            "distribution:entry-detail",
             kwargs={"author_serial": self.author1.serial, "entry_serial": self.entry_deleted.serial},
         )
         res = self.client.get(url)
@@ -1173,7 +1183,15 @@ class InboxAPITest(APITestCase):
 
         payload = {
             "type": "like",
-            "author": AuthorSerializer(self.author1).data,
+            "author": {
+                "type": "author",
+                "id": "http://remote.example/api/authors/555",
+                "host": "http://remote.example/",
+                "displayName": "Remote Author",
+                "github": "https://github.com/remote-author",
+                "profileImage": None,
+                "web": "http://remote.example/authors/555",
+            },
             "object": self.entry_public.id,
             "id": "http://testinglikes.com/api/authors/111/likes/123",  # Fake ID since this would be from a completely different node
             "published": "2026-02-26T13:07:04-07:00"
@@ -1192,7 +1210,8 @@ class InboxAPITest(APITestCase):
         # Make sure all the other information was stored correctly
         self.assertEqual(created_like.published.astimezone(ZoneInfo("America/Edmonton")).isoformat(), payload['published'])
         self.assertEqual(created_like.object_url, payload['object'])
-        self.assertEqual(AuthorSerializer(created_like.author).data, payload['author'])
+        self.assertEqual(created_like.author.id, payload['author']['id'])
+        self.assertTrue(created_like.author.remote)
 
         # Now make sure that the notification was properly created
         created_notification = Notification.objects.order_by('-serial').first()
@@ -1443,6 +1462,44 @@ class InboxAPITest(APITestCase):
         }
         response = self.client.post(url, data=payload, format='json')
         self.assertEqual(response.status_code, 400)
+
+    def test_inbox_post_entry_creates_inbox_entry_not_notification(self):
+        self.client.login(username='u1', password='pass12345')
+
+        url = reverse(
+            'distribution:inbox-api',
+            kwargs={'recipient_serial': self.author2.serial}
+        )
+
+        payload = {
+            "type": "entry",
+            "title": "Remote Inbox Entry",
+            "id": "http://remote.example/api/authors/abc/entries/xyz",
+            "web": "http://remote.example/authors/abc/entries/xyz",
+            "description": "desc",
+            "contentType": "text/plain",
+            "content": "remote body",
+            "author": {
+                "type": "author",
+                "id": "http://remote.example/api/authors/abc",
+                "host": "http://remote.example/",
+                "displayName": "Remote Poster",
+                "github": "https://github.com/remote-poster",
+                "profileImage": None,
+                "web": "http://remote.example/authors/abc",
+            },
+            "published": "2026-02-26T13:07:04-07:00",
+            "visibility": "UNLISTED",
+        }
+
+        notification_count = Notification.objects.count()
+        response = self.client.post(url, data=payload, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        created_entry = Entry.objects.get(id=payload["id"])
+        self.assertTrue(created_entry.author.remote)
+        self.assertTrue(InboxEntry.objects.filter(recipient=self.author2, entry=created_entry).exists())
+        self.assertEqual(Notification.objects.count(), notification_count)
     def test_following_api(self):
         url = reverse('distribution:following-api', kwargs={'author_serial': self.author1.serial, 'foreign_author_fqid': self.author2.id})
         
@@ -1551,8 +1608,9 @@ class InboxAPITest(APITestCase):
         
         res = self.client.get(f"{url}?{urlencode(params)}")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(res.data), 1)
-        self.assertEqual(res.data[0]['type'], 'comment')
+        self.assertEqual(res.data['type'], 'comments')
+        self.assertEqual(res.data['count'], 1)
+        self.assertEqual(res.data['src'][0]['type'], 'comment')
 
     def test_commented_detail_api(self):
         comment1 = Comment.objects.create(author=self.author1, entry=self.entry_public, comment="Test")

@@ -1,7 +1,7 @@
 import requests
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
-from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery
+from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
 from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
 
 CONTENT_SERIALIZER_MAP = {
@@ -139,8 +139,12 @@ def send_entry_to_remote_recipient(entry: Entry, recipient: Author):
     return send_entry_to_remote_target(entry, recipient.id, recipient.host)
 
 
-def notify_local_entry_recipient(entry: Entry, recipient: Author):
-    return Notification.objects.create(recipient=recipient, content=entry)
+def store_local_entry_delivery(entry: Entry, recipient: Author):
+    delivery, _ = InboxEntry.objects.update_or_create(
+        recipient=recipient,
+        entry=entry,
+    )
+    return delivery
 
 
 def push_entry_to_current_audience(entry: Entry, notify_local: bool = True):
@@ -151,7 +155,7 @@ def push_entry_to_current_audience(entry: Entry, notify_local: bool = True):
         return
 
     for recipient in current_local_entry_recipients(entry):
-        notify_local_entry_recipient(entry, recipient)
+        store_local_entry_delivery(entry, recipient)
 
 
 def push_entry_edit_to_audience(entry: Entry, prev_status: Entry.Visibility = None, notify_local: bool = True):
@@ -170,7 +174,7 @@ def push_entry_edit_to_audience(entry: Entry, prev_status: Entry.Visibility = No
         return
 
     for recipient in current_local_entry_recipients(entry):
-        notify_local_entry_recipient(entry, recipient)
+        store_local_entry_delivery(entry, recipient)
 
 
 def push_entry_delete_to_audience(entry: Entry, prev_status: Entry.Visibility = None):
@@ -193,6 +197,9 @@ def push_entry_to_followers(entry: Entry, prev_status: Entry.Visibility = None):
         push_entry_edit_to_audience(entry, prev_status)
 
 def can_view_entry(user, entry):
+    # Admins can always view all entries
+    if user.is_superuser:
+        return True
     if user.is_authenticated and user.is_staff:
         return True
     if entry.visibility == Entry.Visibility.PUBLIC:
@@ -204,3 +211,22 @@ def can_view_entry(user, entry):
             return False
         return user.author == entry.author or friends(entry.author, user.author)
     return False  # DELETED
+
+def like_target(like):
+    entry = Entry.objects.filter(id=like.object_url).first()
+    if entry:
+        return entry
+
+    comment = Comment.objects.select_related("entry").filter(id=like.object_url).first()
+    if comment:
+        return comment.entry
+
+    return None
+
+
+def can_view_like(user, like):
+    target_entry = like_target(like)
+    if target_entry is None:
+        return False  # Assume not
+
+    return can_view_entry(user, target_entry)

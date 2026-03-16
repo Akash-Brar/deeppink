@@ -21,9 +21,8 @@
     <nav class="navbar">
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
-        <a href="{% url 'distribution:home' %}">Home</a>
-        <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:stream' %}">Stream</a>
+        <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:my-entries' %}">My Entries</a>
         {% if user.is_authenticated %}
             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>

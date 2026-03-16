@@ -212,6 +212,22 @@ class HostedImage(models.Model):
     def __str__(self):
         return f"HostedImage {self.serial}"
 
+
+class InboxEntry(models.Model):
+    recipient = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="inbox_entries")
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="inboxes")
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("recipient", "entry")
+        indexes = [
+            models.Index(fields=["recipient"]),
+            models.Index(fields=["entry"]),
+        ]
+
+    def __str__(self):
+        return f"{self.recipient_id} <= {self.entry_id}"
+
 class RemoteNode(models.Model):
     host = models.URLField(primary_key=True, max_length=500, blank=False, null=False)
 
@@ -243,4 +259,3 @@ class EntryDelivery(models.Model):
 
     def __str__(self):
         return f"{self.entry_id} -> {self.recipient_id}"
-

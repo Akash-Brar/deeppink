@@ -102,8 +102,6 @@
       </button>
       {% elif notification.content.type == 'like' %}
       <a href="{{ notification.content_id }}">View Liked Post</a>
-      {% elif notification.content.type == 'entry' %}
-      <a href="{{ notification.content_id }}">Read Post</a>
       {% endif %}
     </div>
   </li>
