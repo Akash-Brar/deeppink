@@ -242,7 +242,10 @@ class LikeButton extends HTMLElement {
                 } else {
                     likeBtn.disabled = false;
                 }
-            } catch (e) { console.error("Like failed", e); }
+            } catch (e) {
+                console.error("Like failed", e);
+                likeBtn.disabled = false;
+            }
         });
     }
 }

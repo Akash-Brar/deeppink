@@ -22,7 +22,9 @@
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
 
+        {% if user.is_authenticated %}
         <live-search></live-search>
+        {% endif %}
         <a href="{% url 'distribution:stream' %}">Stream</a>
         <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:my-entries' %}">My Entries</a>
