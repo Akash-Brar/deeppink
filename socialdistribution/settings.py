@@ -30,7 +30,13 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-n3aj&)j)nqvs_v
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Automatically turns off Debug mode when pushed to Heroku
-DEBUG = not IS_HEROKU
+env_debug = os.environ.get('DEBUG')
+
+if env_debug is not None:
+    DEBUG = env_debug.lower() in ['true', '1', 't', 'y', 'yes']
+else:
+    # Otherwise, fallback to the standard security rule
+    DEBUG = not IS_HEROKU
 
 if IS_HEROKU:
     # Allow Heroku to host the app
