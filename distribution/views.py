@@ -1885,3 +1885,32 @@ def delete_hosted_image_page(request, serial):
     hosted.delete()
 
     return redirect("distribution:image-upload-page")
+
+
+
+# for user search
+@extend_schema(methods=['GET'], responses=OpenApiTypes.OBJECT, description="Search for authors by displayName or github. Returns JSON for the Live Search dropdown.")
+@api_view(['GET'])
+@permission_classes([IsAuthenticated]) 
+def search_users(request):
+    """
+    Search for authors by displayName or github
+    Returns JSON for the Live Search dropdown
+    """
+    query = request.query_params.get('q', '').strip()
+    
+    if not query:
+        return Response({'results': []})
+
+    authors = Author.objects.filter(
+        Q(displayName__icontains=query) | Q(github__icontains=query)
+    ).only('displayName', 'serial')[:10]
+
+    data = [
+        {
+            'displayName': author.displayName,
+            'serial': str(author.serial),
+        } for author in authors
+    ]
+    
+    return Response({'results': data})
