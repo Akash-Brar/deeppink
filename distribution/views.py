@@ -6,7 +6,8 @@ from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
 from django.contrib.auth.decorators import login_required, user_passes_test
-from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from drf_spectacular.utils import extend_schema, inline_serializer #this is so swagger can understand the serializers
@@ -26,7 +27,7 @@ from django.db.models import Q
 from .forms import AuthorRegistrationForm, EntryForm
 from django.contrib.contenttypes.models import ContentType
 
-from .utils import serialize, serializer, send, friends, status, push_entry_to_followers, following, can_view_entry, can_view_like, like_target
+from .utils import serialize, serializer, send, friends, status, push_entry_to_followers, following, can_view_entry, can_view_like, like_target, Methods
 from urllib.parse import unquote
 
 ALLOWED_CONTENT_TYPES = [
@@ -356,6 +357,7 @@ def entry_detail_api(request, serial):
 )
 @extend_schema(methods=['DELETE'], request=None, responses={204: None}, description="Clear the inbox.")
 @api_view(['POST', 'GET', 'DELETE'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def inbox_api(request, recipient_serial):
     """
@@ -396,177 +398,118 @@ def inbox_api(request, recipient_serial):
 
         content = None
 
-        # If there is not author or actor in the payload,
-        # it has to be our frontend
-        # This is not to be used anymore
-        if 'author' not in data and 'actor' not in data:
+        if content_type == 'follow':
+            try:
+                actor_data = pop_and_validate(data, 'actor')
+            except MissingFieldError as e:
+                return Response({'error': str(e)}, status=400)
 
-            author = request.user.author
-
-            if content_type == 'follow':
-                if recipient in author.following.all():
-                    return Response({'error': 'You are already following this person.'}, status=409)
-                
-                if FollowRequest.objects.filter(actor=author, object=recipient).exists():
-                    return Response({'error': 'You have already requested to follow this individual.'}, status=409)
-
-                content = FollowRequest.objects.create(
-                    actor=author,
-                    object=recipient,
-                    summary=f"{author.displayName} wants to follow {recipient.displayName}.",
-                    status='pending'
-                )
-
-            elif content_type == 'like':
-                try:
-                    object_url = pop_and_validate(data, 'object_url')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-
-                # Stop duplicate likes
-                likeExists = Like.objects.filter(author=author, object_url=object_url).exists()
-                if likeExists: return Response(status=409)
-
-                content = Like.objects.create(
-                    author = author,
-                    object_url=object_url
-                )
-
-            elif content_type == 'comment':
-                try:
-                    entry = Entry.objects.filter(id=pop_and_validate(data, 'object_url'))
-                    comment = pop_and_validate(data, 'summary')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-                
-                if not entry.exists():
-                    return Response({'Entry not found'}, status=400)
-
-                entry = entry.first()
-
-                content = Comment.objects.create(
-                    author=author,
-                    entry=entry,
-                    comment=comment
-                )
-
+            actor, _ = Author.objects.update_or_create(
+                id=actor_data['id'],
+                defaults={
+                    'displayName': actor_data.get('displayName', ''),
+                    'host': actor_data.get('host', ''),
+                    'github': actor_data.get('github'),
+                    'profileImage': actor_data.get('profileImage'),
+                    'web': actor_data.get('web')
+                },
+                create_defaults={
+                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                }
+            )
+            content_serializer = FollowRequestSerializer(data=data)
+            if content_serializer.is_valid():
+                content = content_serializer.save(actor=actor, object=recipient)
             else:
-                return Response({'error': f"'{content_type}' is not a valid content type."}, status=400)
+                return Response(content_serializer.errors, status=400)
+        elif content_type == 'like':
+            # Author, object, id, and published are all read only so we gotta save em seperately
+            try:
+                author_data = pop_and_validate(data, 'author')
+                like_id = pop_and_validate(data, 'id')
+                published = pop_and_validate(data, 'published')
+            except MissingFieldError as e:
+                return Response({'error': str(e)}, status=400)
+
+            author, _ = Author.objects.update_or_create(
+                id=author_data['id'],
+                defaults={
+                    'displayName': author_data.get('displayName', ''),
+                    'host': author_data.get('host', ''),
+                    'github': author_data.get('github'),
+                    'profileImage': author_data.get('profileImage'),
+                    'web': author_data.get('web')
+                },
+                create_defaults={
+                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                }
+            )
+
+            content_serializer = LikeSerializer(data=data)
+            if content_serializer.is_valid():
+                content = content_serializer.save(author=author, id=like_id, published=published) 
+            else:
+                return Response(content_serializer.errors, status=400)
+        elif content_type == 'entry':
+            # All these things are read_only too so gotta do this shiza
+            try:
+                author_data = pop_and_validate(data, 'author')
+                entry_id = pop_and_validate(data, 'id')
+                published = pop_and_validate(data, 'published')
+            except MissingFieldError as e:
+                return Response({'error': str(e)}, status=400)
+
+            author, _ = Author.objects.update_or_create(
+                id=author_data['id'],
+                defaults={
+                    'displayName': author_data.get('displayName', ''),
+                    'host': author_data.get('host', ''),
+                    'github': author_data.get('github'),
+                    'profileImage': author_data.get('profileImage'),
+                    'web': author_data.get('web')
+                },
+                create_defaults={
+                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                }
+            )
+            
+            content_serializer = EntrySerializer(data=data)
+            if content_serializer.is_valid():
+                content = content_serializer.save(author=author, id=entry_id, published=published)
+            else:
+                return Response(content_serializer.errors, status=400)
+                
+        elif content_type == 'comment':
+            # Same here
+            try:
+                author_data = pop_and_validate(data, 'author')
+                comment_id = pop_and_validate(data, 'id')
+                published = pop_and_validate(data, 'published')
+            except MissingFieldError as e:
+                return Response({'error': str(e)}, status=400)
+
+            author, _ = Author.objects.update_or_create(
+                id=author_data['id'],
+                defaults={
+                    'displayName': author_data.get('displayName', ''),
+                    'host': author_data.get('host', ''),
+                    'github': author_data.get('github'),
+                    'profileImage': author_data.get('profileImage'),
+                    'web': author_data.get('web')
+                },
+                create_defaults={
+                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
+                }
+            )
+
+            content_serializer = CommentSerializer(data=data)
+            if content_serializer.is_valid():
+                content = content_serializer.save(author=author, id=comment_id, published=published)
+            else:
+                return Response(content_serializer.errors, status=400)
 
         else:
-
-            if content_type == 'follow':
-                try:
-                    actor_data = pop_and_validate(data, 'actor')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-
-                actor, _ = Author.objects.update_or_create(
-                    id=actor_data['id'],
-                    defaults={
-                        'displayName': actor_data.get('displayName', ''),
-                        'host': actor_data.get('host', ''),
-                        'github': actor_data.get('github'),
-                        'profileImage': actor_data.get('profileImage'),
-                        'web': actor_data.get('web')
-                    },
-                    create_defaults={
-                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                    }
-                )
-                content_serializer = FollowRequestSerializer(data=data)
-                if content_serializer.is_valid():
-                    content = content_serializer.save(actor=actor, object=recipient)
-                else:
-                    return Response(content_serializer.errors, status=400)
-            elif content_type == 'like':
-                # Author, object, id, and published are all read only so we gotta save em seperately
-                try:
-                    author_data = pop_and_validate(data, 'author')
-                    like_id = pop_and_validate(data, 'id')
-                    published = pop_and_validate(data, 'published')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-
-                author, _ = Author.objects.update_or_create(
-                    id=author_data['id'],
-                    defaults={
-                        'displayName': author_data.get('displayName', ''),
-                        'host': author_data.get('host', ''),
-                        'github': author_data.get('github'),
-                        'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
-                    },
-                    create_defaults={
-                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                    }
-                )
-
-                content_serializer = LikeSerializer(data=data)
-                if content_serializer.is_valid():
-                    content = content_serializer.save(author=author, id=like_id, published=published) 
-                else:
-                    return Response(content_serializer.errors, status=400)
-            elif content_type == 'entry':
-                # All these things are read_only too so gotta do this shiza
-                try:
-                    author_data = pop_and_validate(data, 'author')
-                    entry_id = pop_and_validate(data, 'id')
-                    published = pop_and_validate(data, 'published')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-
-                author, _ = Author.objects.update_or_create(
-                    id=author_data['id'],
-                    defaults={
-                        'displayName': author_data.get('displayName', ''),
-                        'host': author_data.get('host', ''),
-                        'github': author_data.get('github'),
-                        'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
-                    },
-                    create_defaults={
-                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                    }
-                )
-                
-                content_serializer = EntrySerializer(data=data)
-                if content_serializer.is_valid():
-                    content = content_serializer.save(author=author, id=entry_id, published=published)
-                else:
-                    return Response(content_serializer.errors, status=400)
-                    
-            elif content_type == 'comment':
-                # Same here
-                try:
-                    author_data = pop_and_validate(data, 'author')
-                    comment_id = pop_and_validate(data, 'id')
-                    published = pop_and_validate(data, 'published')
-                except MissingFieldError as e:
-                    return Response({'error': str(e)}, status=400)
-
-                author, _ = Author.objects.update_or_create(
-                    id=author_data['id'],
-                    defaults={
-                        'displayName': author_data.get('displayName', ''),
-                        'host': author_data.get('host', ''),
-                        'github': author_data.get('github'),
-                        'profileImage': author_data.get('profileImage'),
-                        'web': author_data.get('web')
-                    },
-                    create_defaults={
-                        'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                    }
-                )
-
-                content_serializer = CommentSerializer(data=data)
-                if content_serializer.is_valid():
-                    content = content_serializer.save(author=author, id=comment_id, published=published)
-                else:
-                    return Response(content_serializer.errors, status=400)
-
-            else:
-                return Response({'error': f"'{content_type}' is not a valid content type."}, status=400)
+            return Response({'error': f"'{content_type}' is not a valid content type."}, status=400)
 
         # Send the post to remote if they are a remote user
         if recipient.remote:
@@ -642,10 +585,23 @@ def follower_list_api(request, author_serial):
 
     # Comes serialized to data
     followers = serializer.data.get('followers', [])
+    
+    try:
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 50))
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+    
+    start = (page - 1) * size
+    end = start + size
+    page_items = followers[start:end]
 
     return Response({
         'type':'followers',
-        'followers': followers
+        'page_number': page,
+        'size': size,
+        'count': len(page_items),
+        'followers': page_items
     }, status=200)
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer, description="Check if a specific foreign author is a follower.")
@@ -724,9 +680,23 @@ def following_list_api(request, author_serial):
         return Response({"error": "Permission denied"}, status=403)
 
     following_authors = author.following.all()
-    serializer = AuthorSerializer(following_authors, many=True)
+    
+    try:
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 50))
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+        
+    start = (page - 1) * size
+    end = start + size
+    page_items = following_authors[start:end]
+    
+    serializer = AuthorSerializer(page_items, many=True)
     return Response({
         'type':'following',
+        'page_number': page,
+        'size': size,
+        'count': len(serializer.data),
         'items': serializer.data
     }, status=200)
 
@@ -1038,6 +1008,9 @@ def comment_list_api(request):
         if serializer.is_valid():
             author = get_object_or_404(Author, user=request.user)
             serializer.save(author=author)
+
+            send(author.host, f"{author.id.rstrip('/')}/inbox", serializer.data, Methods.POST)
+
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
 
@@ -1192,10 +1165,8 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
     page = 0
     size = 0
     try:
-        page = int(request.query_params.get('page', 0))
-        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
-        size = int(request.query_params.get('size', 0))
-        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 10))
     except ValueError as e:
         return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
@@ -1283,13 +1254,9 @@ def liked_list_api(request, author_serial):
 
     visible_likes = [like for like in qs if can_view_like(request.user, like)]
     
-    page = 0
-    size = 0
     try:
-        page = int(request.query_params.get('page', 0))
-        if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
-        size = int(request.query_params.get('size', 0))
-        if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 50))
     except ValueError as e:
         return Response({'errors': f"Error in query params: {str(e)}"})
     if page < 1: page = 1
@@ -1345,13 +1312,9 @@ def commented_list_api(request, author_serial):
             author=author
         ).order_by("-published").distinct()
         
-        page = 0
-        size = 0
         try:
-            page = int(request.query_params.get('page', 0))
-            if not page: return Response({'errors': 'Page number query parameter required.'}, status=400)
-            size = int(request.query_params.get('size', 0))
-            if not size: return Response({'errors': 'Page size query parameter required.'}, status=400)
+            page = int(request.query_params.get('page', 1))
+            size = int(request.query_params.get('size', 50))
         except ValueError as e:
             return Response({'errors': f"Error in query params: {str(e)}"})
         if page < 1: page = 1

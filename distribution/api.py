@@ -4,8 +4,9 @@ from django.shortcuts import render, redirect
 from .forms import AuthorRegistrationForm
 from .models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
 from django.contrib.auth.decorators import login_required, user_passes_test
-from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
 from rest_framework.response import Response
+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.parsers import MultiPartParser, FormParser
 from drf_spectacular.utils import extend_schema #this is so swagger can understand the serializers
 from rest_framework.permissions import IsAuthenticated
@@ -25,6 +26,8 @@ from .utils import serialize, serializer, send, friends, status, push_entry_to_f
 from urllib.parse import unquote
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_author_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     data = serialize(author)
@@ -32,24 +35,28 @@ def fqid_author_api(request, author_fqid):
     return Response(data, status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_entry_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
     elif entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
             return Response(status=404)
     data = serialize(entry)
 
     return Response(data, status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_entry_comments_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
     elif entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
             return Response(status=404)
     try:
         page = int(request.query_params.get('page', 1))
@@ -71,12 +78,14 @@ def fqid_entry_comments_api(request, entry_fqid):
     }, status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_entry_likes_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
     elif entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
             return Response(status=404)
     try:
         page = int(request.query_params.get('page', 1))
@@ -98,12 +107,14 @@ def fqid_entry_likes_api(request, entry_fqid):
     }, status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_entry_image_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
     elif entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
             return Response(status=404)
     if entry.contentType == Entry.ContentType.PNG:
         mime = 'image/png'
@@ -115,6 +126,8 @@ def fqid_entry_image_api(request, entry_fqid):
     return HttpResponse(raw_bytes, content_type=mime)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_author_commented_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     
@@ -131,17 +144,54 @@ def fqid_author_commented_api(request, author_fqid):
             entry__visibility__in=[Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED]
         )
     
-    src = serialize(qs, many=True)
-    return Response({'type': 'comments', 'src': src})
+    try:
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 50))
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+        
+    start = (page - 1) * size
+    end = start + size
+    page_qs = qs[start:end]
+    
+    src = serialize(page_qs, many=True)
+    return Response({
+        'type': 'comments',
+        'page_number': page,
+        'size': size,
+        'count': len(src),
+        'src': src
+    })
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_author_liked_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     qs = Like.objects.filter(author=author).order_by('-published')
-    src = serialize(qs, many=True)
-    return Response({'type': 'likes', 'src': src})
+    
+    try:
+        page = int(request.query_params.get('page', 1))
+        size = int(request.query_params.get('size', 50))
+    except ValueError as e:
+        return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
+        
+    start = (page - 1) * size
+    end = start + size
+    page_qs = qs[start:end]
+    
+    src = serialize(page_qs, many=True)
+    return Response({
+        'type': 'likes',
+        'page_number': page,
+        'size': size,
+        'count': len(src),
+        'src': src
+    })
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_liked_api(request, like_fqid):
     like = get_object_or_404(Like, id=like_fqid)
     
@@ -151,7 +201,7 @@ def fqid_liked_api(request, like_fqid):
         if entry.visibility == Entry.Visibility.DELETED:
             return Response(status=404)
         if entry.visibility == Entry.Visibility.FRIENDS:
-            if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+            if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
                 return Response(status=404)
     else:
         # Could be a a comment or an entry
@@ -161,23 +211,27 @@ def fqid_liked_api(request, like_fqid):
             if entry.visibility == Entry.Visibility.DELETED:
                 return Response(status=404)
             if entry.visibility == Entry.Visibility.FRIENDS:
-                if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+                if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
                     return Response(status=404)
     
     return Response(serialize(like), status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def fqid_commented_api(request, comment_fqid):
     comment = get_object_or_404(Comment, id=comment_fqid)
     entry = comment.entry
     if entry.visibility == Entry.Visibility.DELETED:
         return Response(status=404)
     if entry.visibility == Entry.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not friends(request.user.author, entry.author):
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') or not friends(request.user.author, entry.author):
             return Response(status=404)
     return Response(serialize(comment), status=200)
 
 @api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def single_entry_comment_api(request, author_serial, entry_serial, comment_fqid):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)

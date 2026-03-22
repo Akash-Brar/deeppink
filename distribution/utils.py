@@ -1,4 +1,5 @@
 import requests
+import base64
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
 from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
@@ -23,12 +24,19 @@ def serializer(obj, **kwargs):
 def serialize(obj, **kwargs):
     return serializer(obj, **kwargs).data
 
-def send(host, target_url, payload):
+class Methods:
+    POST = requests.post
+    PUT = requests.put
+    DELETE = requests.delete
+    GET = requests.get
+    
+
+def send(host, target_url, payload, method:Methods=Methods.GET):
     try:
         # We are going to need to send out authorization along with the information
         remote = RemoteNode.objects.get(host=host)
 
-        response = requests.post(
+        response = method(
             url=target_url,
             json=payload,
             auth=(remote.username, remote.password),
