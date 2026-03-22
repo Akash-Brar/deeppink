@@ -22,25 +22,18 @@
         </div>
       </div>
       <h3 class="entry-title">{{ entry.title }}</h3>
-      {% if entry.contentType == "image/png;base64" %}
-        <img
-          src="data:image/png;base64,{{ entry.content }}"
-          alt="{{ entry.title }}"
-          style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-        />
-      {% elif entry.contentType == "image/jpeg;base64" %}
-        <img
-          src="data:image/jpeg;base64,{{ entry.content }}"
-          alt="{{ entry.title }}"
-          style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px;"
-        />
-      {% elif entry.contentType == "text/markdown" %}
-        <div class="entry-content" style="white-space: normal;">
-          {{ entry.rendered_content|safe }}
-        </div>
-      {% else %}
-        <p class="entry-content">{{ entry.content }}</p>
-      {% endif %}
+      <div class="entry-content">
+        {% if entry.content %}
+          <div class="{% if entry.contentType == 'text/markdown' %}markdown-body{% endif %}" style="margin-bottom: 12px;">
+            {{ entry.rendered_content|default:entry.content|safe }}
+          </div>
+        {% endif %}
+
+        {% if entry.image %}
+          <img src="{{ entry.image.url }}" alt="{{ entry.title }}" 
+               style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; margin-top: 12px;" />
+        {% endif %}
+      </div>
       <div class="entry-actions">
         <a href="{% url 'distribution:edit-entry' author_serial=entry.author.serial entry_serial=entry.serial %}" class="btn">Edit</a>
         <button class="btn btn-danger" onclick="showConfirm('{{ entry.title }}', '{% url 'distribution:delete-entry' author_serial=entry.author.serial entry_serial=entry.serial %}')">Delete</button>

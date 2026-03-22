@@ -42,7 +42,7 @@
     {{ form.contentType }}
   </div>
 
-  <div class="form-group">
+  <div class="form-group" id="imageUploadGroup">
     <label>Upload Image (optional)</label>
     {{ form.image }}
     {{ form.image.errors }}
@@ -104,4 +104,31 @@
     </div>
   </div>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const contentTypeField = document.querySelector("[name='contentType']");
+    const imageGroup = document.getElementById("imageUploadGroup");
+
+    function toggleImageField() {
+      const selected = contentTypeField.value.toLowerCase();
+
+      if (
+        selected === "image/jpeg" ||
+        selected === "image/png" ||
+        selected === "text+image" ||
+        selected.includes("png")
+      ) {
+        imageGroup.style.display = "block";
+      } else {
+        imageGroup.style.display = "none";
+      }
+    }
+
+    toggleImageField();
+
+    contentTypeField.addEventListener("change", toggleImageField);
+  });
+</script>
+
 {% endblock %}
