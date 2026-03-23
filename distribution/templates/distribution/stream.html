@@ -17,9 +17,26 @@
 {% if entries %}
   {% for entry in entries %}
     <div class="stream-entry-card entry-card" data-url="{% url 'distribution:entry-detail' entry.author.serial entry.serial %}">
-      <div class="entry-meta">
-        <author-name data-name="{{ entry.author.displayName }}" data-url="{{ entry.author.web }}"></author-name>
-        <span class="entry-meta-right">{{ entry.published|date:"M d, Y" }}</span>
+      <div class="entry-meta" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3);">
+        <div style="display: flex; align-items: center; gap: var(--space-3);">
+          <div style="width: 30px; height: 30px; border-radius: 50%; background: var(--pink-muted); border: 1.5px solid var(--pink-border); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; color: var(--pink); flex-shrink: 0; overflow: hidden;">
+            {% if entry.author.profileImage %}
+              <img src="{{ entry.author.profileImage.url }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;"/>
+            {% else %}
+              {{ entry.author.displayName|slice:":1"|upper }}
+            {% endif %}
+          </div>
+          <author-name data-name="{{ entry.author.displayName }}" data-url="{{ entry.author.web }}"></author-name>
+          <span style="color: var(--gray-400); font-size: var(--text-xs);">{{ entry.published|date:"M d, Y" }}</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: var(--space-2);">
+          {% if entry.author.remote %}
+            <span style="font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--gray-200); color: var(--gray-400); background: var(--gray-50);">Remote</span>
+          {% else %}
+            <span style="font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--gray-200); color: var(--gray-400); background: var(--gray-50);">Local</span>
+          {% endif %}
+          <span class="visibility-badge">{{ entry.visibility }}</span>
+        </div>
       </div>
       
       <h3 class="entry-title" style="cursor: pointer; width:fit-content;">{{ entry.title }}</h3>
