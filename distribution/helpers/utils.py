@@ -86,29 +86,27 @@ def get_authors(item_count:int, query:str='') -> Author:
     final_results = []
     author_objects = []
     for author in unique_authors_dict.values():
-        # Only keep them if they match the search term
-        if query in display.lower() or query in github.lower():
+        
+        # Use serializer to check if the data is valid
+        serializer = AuthorSerializer(data=author)
+        
+        if serializer.is_valid():
+            # Take out the validated data because we need to update or create, and serializers throw on existing items
+            v_data = serializer.validated_data
             
-            # Use serializer to check if the data is valid
-            serializer = AuthorSerializer(data=author)
+            # Make the object but don't save it yet
+            a_obj = Author(
+                id=v_data.get('id', author.get('id')), # Fallback to original ID if read-only ignores it
+                displayName=v_data.get('displayName', ''),
+                host=v_data.get('host', ''),
+                github=v_data.get('github'),
+                profileImage=v_data.get('profileImage'),
+                web=v_data.get('web'),
+                remote=True  
+            )
             
-            if serializer.is_valid():
-                # Take out the validated data because we need to update or create, and serializers throw on existing items
-                v_data = serializer.validated_data
-                
-                # Make the object but don't save it yet
-                a_obj = Author(
-                    id=v_data.get('id', author.get('id')), # Fallback to original ID if read-only ignores it
-                    displayName=v_data.get('displayName', ''),
-                    host=v_data.get('host', ''),
-                    github=v_data.get('github'),
-                    profileImage=v_data.get('profileImage'),
-                    web=v_data.get('web'),
-                    remote=True  
-                )
-                
-                author_objects.append(a_obj)
-                final_results.append(author)    # Since the items are already in serialized form, we leave em
+            author_objects.append(a_obj)
+            final_results.append(author)    # Since the items are already in serialized form, we leave em
 
     remote_authors = []
     # Don't update host or web since those can't change
