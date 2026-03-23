@@ -6,7 +6,7 @@ from .models import Author, Entry, Comment, Like, FollowRequest, Notification, H
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     id = serializers.URLField(read_only=True)  # FQID
-    profileImage = serializers.ImageField(required=False, allow_null=True)
+    profileImage = serializers.SerializerMethodField()
     
     class Meta:
         model = Author
@@ -14,13 +14,13 @@ class AuthorSerializer(serializers.ModelSerializer):
                   'profileImage', 'web']
         read_only_fields = ['id', 'host', 'web', 'serial']
 
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        request = self.context.get("request")
-        # if local upload exists, expose absolute URL
-        if instance.profileImage and hasattr(instance.profileImage, "url") and request:
-            data["profileImage"] = request.build_absolute_uri(instance.profileImage.url)
-        return data
+    def get_profileImage(self, obj):
+        # Remote authors may already store a URL string in profileImage
+        if obj.remote:
+            return obj.profileImage or None
+
+        # Local authors build data URL from DB-backed base64
+        return obj.profile_image_data_url
     
     def get_type(self, obj):
         return "author"
@@ -36,14 +36,6 @@ class AuthorProfileSerializer(AuthorSerializer):
     class Meta:
         model = Author
         fields = AuthorSerializer.Meta.fields + ['following', 'followers']
-    
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        request = self.context.get("request")
-        # if local upload exists, expose absolute URL
-        if instance.profileImage and hasattr(instance.profileImage, "url") and request:
-            data["profileImage"] = request.build_absolute_uri(instance.profileImage.url)
-        return data
 
     def get_followers(self, obj):
         return AuthorSerializer(obj.followers.all(), many=True).data
@@ -147,6 +139,7 @@ class URLToEntryField(serializers.RelatedField):
 
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
+    serial = serializers.UUIDField(read_only=True)  # For comment liking and deleting. Should hopefully get ignored by other nodes
     author = AuthorSerializer(read_only=True)
     id = serializers.URLField(read_only=True)  # FQID
     entry = URLToEntryField(queryset=Entry.objects.all()) # Custom field here to go from Entry to FQID and FQID to Entry
@@ -165,8 +158,8 @@ class CommentSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Comment
-        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'entry', 'web', 'likes']
-        read_only_fields = ['id', 'published', 'author']
+        fields = ['type', 'author', 'comment', 'contentType', 'published', 'id', 'serial', 'entry', 'web', 'likes']
+        read_only_fields = ['id', 'serial', 'published', 'author']
     
     def get_type(self, obj):
         return "comment"

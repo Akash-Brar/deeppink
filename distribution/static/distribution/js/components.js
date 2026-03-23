@@ -138,17 +138,20 @@ class FollowButton extends HTMLElement {
 
 
 class LikeButton extends HTMLElement {
-    // Requires passing csrf-token and object url
+    // Reusable like control for entries and comments.
 
     connectedCallback() {
         const url = this.dataset.url;
         const token = document.body.dataset.csrf_token;
-        const serial = document.body.dataset.serial;
-        const author_serial = this.dataset.author_serial;
-        const entry_id = this.dataset.entry_id;
+        const actorSerial = document.body.dataset.serial;
+        const authorSerial = this.dataset.author_serial || actorSerial;
+        const objectId = this.dataset.object_id || this.dataset.entry_id;
+        const likeCheckUrl = this.dataset.like_check_url || (actorSerial ? `${url}${actorSerial}` : null);
+        const variant = this.dataset.variant;
+        const isAuthenticated = Boolean(actorSerial);
 
         this.innerHTML = `
-            <button id="likeBtn" class="btn like-btn">
+            <button id="likeBtn" class="btn like-btn${variant === 'comment' ? ' comment-like-btn' : ''}">
                 <svg 
                     xmlns="http://www.w3.org/2000/svg" 
                     width="24" 
@@ -170,6 +173,10 @@ class LikeButton extends HTMLElement {
         const likeCountEl = this.querySelector("#likeCount");
         const likeBtn = this.querySelector("#likeBtn");
 
+        if (!isAuthenticated) {
+            likeBtn.title = "Log in to like";
+        }
+
         // Load Likes
         const likes = async function () {
             const likesRes = await fetch(
@@ -185,16 +192,14 @@ class LikeButton extends HTMLElement {
                 const likesData = await likesRes.json();
                 likeCountEl.textContent = `${likesData.count || 0}`;
             } else if (likesRes.status == 404) console.error("Couldn't find entry.");
-            else if (likesRes.status == 401) {
-                likeBtn.classList.add('liked');
-                likeBtn.title = "Log in to like";
-            }
         }
 
         // Check if we have liked
         const liked = async function () {
+            if (!likeCheckUrl) return;
+
             const likedRes = await fetch(
-                `${url}${serial}`,
+                likeCheckUrl,
                 {
                     headers: {
                         'Content-Type': 'application/json',
@@ -202,12 +207,7 @@ class LikeButton extends HTMLElement {
                     }
                 }
             );
-            if (likedRes.ok) {
-                if (likedRes.status == 204 && likeBtn) likeBtn.classList.add('liked');
-            } else if (likedRes.status == 401) {
-                likeBtn.classList.add('liked');
-                likeBtn.title = "Log in to like";
-            }
+            if (likedRes.status == 204 && likeBtn) likeBtn.classList.add('liked');
             else if (likedRes.status == 404) console.error("Couldn't find entry.");
         }
 
@@ -219,12 +219,15 @@ class LikeButton extends HTMLElement {
         }
 
         likeBtn.addEventListener("click", async () => {
-            if (likeBtn.classList.contains('liked')) return;
+            if (!isAuthenticated || likeBtn.classList.contains('liked')) return;
+
+            likeBtn.disabled = true;
+
             try {
                 const payload = {
-                    object: entry_id
+                    object: objectId
                 };
-                const res = await fetch(`/api/authors/${author_serial}/liked/`, {
+                const res = await fetch(`/api/authors/${authorSerial}/liked/`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -236,9 +239,13 @@ class LikeButton extends HTMLElement {
                 if (res.ok) {
                     likeCountEl.textContent = `${parseInt(likeCountEl.textContent.replace(/[()]/g, '')) + 1}`;
                     likeBtn.classList.add("liked");
+                } else {
+                    likeBtn.disabled = false;
                 }
-            } catch (e) { console.error("Like failed", e); }
-            finally { likeBtn.disabled = false; }
+            } catch (e) {
+                console.error("Like failed", e);
+                likeBtn.disabled = false;
+            }
         });
     }
 }
@@ -310,6 +317,9 @@ class CommentSection extends HTMLElement {
     connectedCallback() {
 
         const authenticated = this.dataset.authenticated;
+        const currentAuthorSerial = document.body.dataset.serial;
+        const currentAuthorDataEl = document.getElementById("author_data");
+        const currentAuthor = currentAuthorDataEl ? JSON.parse(currentAuthorDataEl.textContent) : null;
 
         this.innerHTML = `
             <div style="display: flex; justify-content: center; margin: var(--space-4) 0;">
@@ -317,20 +327,17 @@ class CommentSection extends HTMLElement {
             </div>
             <div id="commentsArea" style="display: none;">
                 <h3><span id="commentCount">0</span> Comments</h3>
+                ${authenticated === 'True' ? `
                 <form id="commentForm" class="comment-form">
                 <textarea id="commentContent" class="comment-textarea" rows="3" placeholder="Write a comment..." required></textarea>
                 <br>
                 <button type="submit" class="btn">Post Comment</button>
                 </form>
-                <br>
-                ${authenticated === 'True' ?
-                `<div id="commentsList" class="comments-list">
-                        <!-- Comments will be injected here -->
-                        <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
-                    </div>`
-                :
-                `<p class="comment-login-msg">You must be logged in to post a comment.</p>`
-            }
+                <br>` : `<p class="comment-login-msg">You must be logged in to post a comment.</p>`}
+                <div id="commentsList" class="comments-list">
+                    <!-- Comments will be injected here -->
+                    <p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>
+                </div>
             </div>
         `;
 
@@ -360,6 +367,36 @@ class CommentSection extends HTMLElement {
         const entry_id = this.dataset.entry_id;
         const entrySerial = this.dataset.entry_serial;
 
+        async function deleteComment(commentSerial) {
+            if (authenticated !== 'True') return false;
+
+            const res = await fetch(`/api/comments/${commentSerial}/`, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': token
+                }
+            });
+
+            return res.ok;
+        }
+
+        function buildCommentActions(comment) {
+            const canDelete = authenticated === 'True' && currentAuthor && currentAuthor.id === comment.author.id;
+
+            return `
+                <div class="comment-actions">
+                    <like-button
+                        data-variant="comment"
+                        data-url="/api/authors/${authorSerial}/entries/${entrySerial}/comments/${encodeURIComponent(comment.id)}/likes/"
+                        data-like_check_url="${currentAuthorSerial ? `/api/authors/${authorSerial}/entries/${entrySerial}/comments/${encodeURIComponent(comment.id)}/likes/${currentAuthorSerial}` : ''}"
+                        data-author_serial="${currentAuthorSerial || ''}"
+                        data-object_id="${comment.id}"
+                    ></like-button>
+                    ${canDelete ? `<button class="btn btn-muted comment-delete-btn">Delete</button>` : ''}
+                </div>
+            `;
+        }
+
         // Fetch likes and comments for initial laod and reloads
         async function loadInteractions() {
             try {
@@ -372,7 +409,7 @@ class CommentSection extends HTMLElement {
                     if (commentsData.count > 0 && commentsData.src && commentsData.src.length > 0) {
                         noCommentsMsg.style.display = "none";
                         commentsList.innerHTML = "";
-                        commentsData.src.forEach(c => {
+                        for (const c of commentsData.src) {
                             const commentDiv = document.createElement("div");
                             commentDiv.className = "notification";
                             const pDate = new Intl.DateTimeFormat('en-US', {
@@ -385,9 +422,27 @@ class CommentSection extends HTMLElement {
                             <p class="timestamp" style="margin: 0; font-size: 0.8em;">${pDate}</p>
                         </div>
                         <p style="margin-top: 8px;">${c.comment}</p>
+                        ${buildCommentActions(c)}
                         `;
+
+                            const deleteBtn = commentDiv.querySelector(".comment-delete-btn");
+
+                            if (deleteBtn) {
+                                deleteBtn.addEventListener("click", async () => {
+                                    const deleted = await deleteComment(c.serial);
+                                    if (deleted) {
+                                        showToast("Comment deleted.", 2000);
+                                        loadInteractions();
+                                    } else {
+                                        showToast("Failed to delete comment.");
+                                    }
+                                });
+                            }
+
                             commentsList.appendChild(commentDiv);
-                        });
+                        }
+                    } else {
+                        commentsList.innerHTML = '<p id="noCommentsMsg" class="comments-empty">No comments yet. Be the first!</p>';
                     }
                 }
             } catch (e) { console.error("Error loading interactions", e); }
@@ -439,8 +494,95 @@ class CommentSection extends HTMLElement {
     }
 }
 
+
+class LiveSearch extends HTMLElement {
+    connectedCallback() {
+        this.innerHTML = `
+            <div class="search-container">
+                
+                <button id="search-toggle-btn" class="search-toggle-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--secondary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="search-icon" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </button>
+                
+                <div id="search-dropdown" class="search-dropdown">
+                    
+                    <input type="text" id="search-input" class="search-input" placeholder="Search users..." autocomplete="off">
+                    
+                    <div id="search-results" class="search-results">
+                        <p id="search-placeholder" class="search-placeholder">Start typing...</p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const toggleBtn = this.querySelector('#search-toggle-btn');
+        const dropdown = this.querySelector('#search-dropdown');
+        const input = this.querySelector('#search-input');
+        const resultsContainer = this.querySelector('#search-results');
+        
+        let debounceTimer;
+
+        toggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isHidden = dropdown.style.display === 'none' || dropdown.style.display === '';
+            dropdown.style.display = isHidden ? 'block' : 'none';
+            if (isHidden) input.focus();
+        });
+
+        input.addEventListener('input', (e) => {
+            const query = e.target.value.trim();
+            
+            clearTimeout(debounceTimer);
+            
+            debounceTimer = setTimeout(async () => {
+                if (query.length < 2) {
+                    resultsContainer.innerHTML = '<p id="search-placeholder" class="search-placeholder">Start typing...</p>';
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
+                    const data = await response.json();
+
+                    resultsContainer.innerHTML = ''; 
+
+                    if (!data.results || data.results.length === 0) {
+                        resultsContainer.innerHTML = '<p class="search-no-result">No users found.</p>';
+                        return;
+                    }
+
+                    data.results.forEach(user => {
+                        const a = document.createElement('a');
+                        a.href = `/authors/${user.serial}/`; 
+                        a.textContent = user.displayName;
+                        a.classList.add('search-result');
+                        a.onmouseover = () => a.style.backgroundColor = 'var(--secondary-muted)';
+                        a.onmouseout = () => a.style.backgroundColor = 'transparent';
+                        
+                        resultsContainer.appendChild(a);
+                    });
+                } catch (err) {
+                    console.error("Search failed:", err);
+                    resultsContainer.innerHTML = '<p class="search-error">Error loading results.</p>';
+                }
+            }, 300);
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!this.contains(e.target)) {
+                dropdown.style.display = 'none';
+            }
+        });
+    }
+}
+
+
 customElements.define("author-name", AuthorName);
 customElements.define("follow-button", FollowButton);
 customElements.define("like-button", LikeButton);
 customElements.define("burger-menu", BurgerMenu);
 customElements.define("comment-section", CommentSection);
+customElements.define("live-search", LiveSearch);

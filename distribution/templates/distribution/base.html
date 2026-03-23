@@ -1,14 +1,17 @@
 {% load static %}
 
 <!doctype html>
-<html>
+<html data-theme="light">
   <head>
     <link rel="stylesheet" href="{% static 'distribution/css/style.css' %}">
     <script type="module" src="{% static 'distribution/js/components.js' %}"></script>
     <script src="{% static 'distribution/js/hosted_images_modal.js' %}"></script>
     {% block head %} {% endblock %}
+    <script>
+      const saved = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    </script>
   </head>
-  <!-- Embedding some info so that we always have access to things we use alot -->
   <body 
     data-csrf_token="{{ csrf_token }}"
     data-serial="{{ request.user.author.serial }}"
@@ -16,26 +19,43 @@
 
   {{ author_data|json_script:"author_data" }}
 
-    <!-- Gives the canvas for toast to do it's thing -->
     <div id="toast-container"></div>
     <nav class="navbar">
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
+        {% if user.is_authenticated %}
+        <live-search></live-search>
+        {% endif %}
         <a href="{% url 'distribution:stream' %}">Stream</a>
         <a href="{% url 'distribution:inbox' %}">Inbox</a>
         <a href="{% url 'distribution:my-entries' %}">My Entries</a>
-        {% if user.is_authenticated %}
+        {% if user.is_authenticated and author_data %}
             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
         {% endif %}
-
         {% if user.is_authenticated and user.is_staff %}
           <a href="{% url 'distribution:image-upload-page' %}" class="admin-link">Admin</a>
         {% endif %}
+
+        <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>
       </div>
     </nav>
 
     <main class="container">
       {% block content %} {% endblock %}
     </main>
+
+    <script>
+      function toggleTheme() {
+        const html = document.documentElement;
+        const current = html.getAttribute('data-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        html.setAttribute('data-theme', next);
+        localStorage.setItem('theme', next);
+        document.getElementById('theme-toggle').textContent = next === 'dark' ? '☀️' : '🌙';
+      }
+
+      const current = localStorage.getItem('theme') || 'light';
+      document.getElementById('theme-toggle').textContent = current === 'dark' ? '☀️' : '🌙';
+    </script>
   </body>
 </html>

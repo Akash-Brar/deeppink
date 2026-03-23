@@ -1,6 +1,6 @@
 #for external api stuff -> Github entries, and potentially more in the future
 import requests
-from .models import Entry
+from .classes.models import Entry
 
 def sync_github_activity(author):
     """
