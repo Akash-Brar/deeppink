@@ -44,7 +44,7 @@
     {{ form.contentType }}
   </div>
   
-  <div class="form-group">
+  <div class="form-group" id="imageUploadGroup">
     <label>Replace Image (optional)</label>
     <input type="file" name="image" accept="image/png,image/jpeg">
     {{ form.image.errors }}
@@ -107,4 +107,28 @@
     </div>
   </div>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const contentTypeField = document.querySelector("[name='contentType']");
+    const imageGroup = document.getElementById("imageUploadGroup");
+
+    function toggleImageField() {
+      const selected = contentTypeField.value.toLowerCase().trim();
+
+      if (
+        selected.startsWith("image/") ||
+        selected === "text+image"
+      ) {
+        imageGroup.style.display = "block";
+      } else {
+        imageGroup.style.display = "none";
+      }
+    }
+
+    toggleImageField(); 
+
+    contentTypeField.addEventListener("change", toggleImageField);
+  });
+</script>
 {% endblock %}
