@@ -24,7 +24,8 @@ class Author(models.Model):
     displayName = models.CharField(max_length=255)
     description = models.TextField(blank=True, default="")
     github = models.URLField(blank=True, null=True)
-    profileImage = models.ImageField(upload_to="profile_pics/", blank=True, null=True)
+    profileImage = models.TextField(blank=True, null=True)
+    profileImageContentType = models.CharField(max_length=100, blank=True, null=True)
     web = models.URLField(max_length=500, blank=True, null=True)
 
     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
@@ -39,6 +40,12 @@ class Author(models.Model):
                 self.web = f"{clean_host}/authors/{self.serial}"
                 
         super().save(*args, **kwargs)
+
+    @property
+    def profile_image_data_url(self):
+        if self.profileImage and self.profileImageContentType:
+            return f"data:{self.profileImageContentType};base64,{self.profileImage}"
+        return None
 
     def __str__(self):
         return self.displayName

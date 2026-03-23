@@ -99,12 +99,25 @@ def author_detail_api(request, serial):
     if request.user != author.user:
         return Response({"error": "Permission denied"}, status=403)
     
-    elif request.method == 'PUT':
-        serializer = AuthorSerializer(author, data=request.data, partial=True, context={"request": request})
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors, status=400)
+    if request.method == 'PUT':
+        data = request.data.copy()
+
+        serializer = AuthorSerializer(author, data=data, partial=True, context={"request": request})
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+
+        serializer.save()
+
+        if "profileImage" in request.FILES:
+            content_type, encoded, error = _encode_profile_image(request.FILES["profileImage"])
+            if error:
+                return Response({"profileImage": [error]}, status=400)
+
+            author.profileImage = encoded
+            author.profileImageContentType = content_type
+            author.save(update_fields=["profileImage", "profileImageContentType"])
+
+        return Response(AuthorSerializer(author, context={"request": request}).data)
     
     elif request.method == 'DELETE':
         # Soft delete - deactivate user instead

@@ -13,9 +13,9 @@
 
         {% comment %} Avatar {% endcomment %}
         <div style="flex-shrink: 0;">
-            {% if profile_author.profileImage %}
+            {% if profile_author.profile_image_data_url %}
                 <img
-                    src="{{ profile_author.profileImage.url }}"
+                    src="{{ profile_author.profile_image_data_url }}"
                     alt="{{ profile_author.displayName }}"
                     style="width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 3px solid var(--pink-border); box-shadow: var(--shadow-sm);"
                 />

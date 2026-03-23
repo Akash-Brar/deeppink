@@ -81,7 +81,13 @@ def profile_edit_view(request, serial):
             author.github = new_github
 
         if "profileImage" in request.FILES:
-            author.profileImage = request.FILES["profileImage"]
+            content_type, encoded, error = encode_uploaded_image(request.FILES["profileImage"])
+            if error:
+                messages.error(request, error)
+                return redirect("distribution:profile", serial=serial)
+
+            author.profileImage = encoded
+            author.profileImageContentType = content_type
 
         author.save()
         return redirect("distribution:profile", serial=serial)

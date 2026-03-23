@@ -112,11 +112,7 @@ class BaseAPITest(APITestCase):
         Image.new("RGB", (1, 1)).save(buf, format="PNG")
         buf.seek(0)
 
-        fake_png = SimpleUploadedFile(
-            "pic.png",
-            buf.getvalue(),
-            content_type="image/png"
-        )
+        fake_png = SimpleUploadedFile("pic.png", buf.getvalue(), content_type="image/png")
 
         res = self.client.put(
             url,
@@ -130,6 +126,8 @@ class BaseAPITest(APITestCase):
         self.assertEqual(res.status_code, 200, res.data)
         self.author1.refresh_from_db()
         self.assertTrue(bool(self.author1.profileImage))
+        self.assertEqual(self.author1.profileImageContentType, "image/png")
+        self.assertTrue(res.data["profileImage"].startswith("data:image/png;base64,"))
 
     # ENTRIES
     def test_entries_list_returns_collection_object(self):
