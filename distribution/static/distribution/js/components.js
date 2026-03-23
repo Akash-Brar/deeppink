@@ -132,6 +132,26 @@ class FollowButton extends HTMLElement {
             }
         };
 
+        if (author_serial && foreign_author_id && status !== 'HANDLE') {
+            const originalStatus = status;
+            
+            Promise.all([checkIfFollowing(), checkIfTheyFollowUs()])
+                .then(([weFollow, theyFollow]) => {
+                    if (weFollow && theyFollow) {
+                        setStatus('Friends');
+                    } else if (weFollow) {
+                        setStatus('Unfollow');
+                    } else if (theyFollow) {
+                        setStatus(originalStatus === 'Unsend Request' ? 'Unsend Request' : 'Follow Back');
+                    } else {
+                        setStatus(originalStatus === 'Unsend Request' ? 'Unsend Request' : 'Follow');
+                    }
+                })
+                .catch(err => {
+                    console.error("Failed to fetch follow status on load:", err);
+                });
+        }
+
         this.render();
     }
 }
