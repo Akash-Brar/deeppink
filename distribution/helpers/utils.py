@@ -2,8 +2,10 @@ import requests
 import base64
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
-from .models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
-from .serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
+import concurrent.futures
+from thefuzz import fuzz
+from ..classes.models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
+from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
 
 CONTENT_SERIALIZER_MAP = {
     Like: LikeSerializer,
@@ -53,6 +55,108 @@ def send(host, target_url, payload, method:Methods=Methods.GET):
     except RemoteNode.DoesNotExist:
         print(f"Remote node for host {host} not found in database.")
         return False
+    
+
+def get_authors(item_count:int, query:str='') -> Author:
+    # Gets local authors that fit the query and randomly grabs some remote authors to introduce new authors to our node
+    # Use a thread pool so that each one only takes max 1 second, so that we don't delay the response to the user
+
+    combined_authors = []
+
+    def fetch_node(remote):
+        # Get a single page of authors from each node
+        try:
+            url = f"{remote.host.rstrip('/')}/api/authors?page=1&size={item_count}"
+            response = requests.get(url, auth=(remote.username, remote.password), timeout=1)
+            if response.status_code == 200:
+                data = response.json()
+                return data.get('authors', [])
+        except Exception as e:
+            print(f"Failed {remote.host}: {e}")
+        return []
+
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        results = executor.map(fetch_node, RemoteNode.objects.all())
+        for r in results:
+            combined_authors.extend(r)
+
+    # De-duplicate
+    unique_authors_dict = {author['id']: author for author in combined_authors}
+    local_authors = Author.objects.all()
+    final_results = []
+    author_objects = []
+    for author in unique_authors_dict.values():
+        # Only keep them if they match the search term
+        if query in display.lower() or query in github.lower():
+            
+            # Use serializer to check if the data is valid
+            serializer = AuthorSerializer(data=author)
+            
+            if serializer.is_valid():
+                # Take out the validated data because we need to update or create, and serializers throw on existing items
+                v_data = serializer.validated_data
+                
+                # Make the object but don't save it yet
+                a_obj = Author(
+                    id=v_data.get('id', author.get('id')), # Fallback to original ID if read-only ignores it
+                    displayName=v_data.get('displayName', ''),
+                    host=v_data.get('host', ''),
+                    github=v_data.get('github'),
+                    profileImage=v_data.get('profileImage'),
+                    web=v_data.get('web'),
+                    remote=True  
+                )
+                
+                author_objects.append(a_obj)
+                final_results.append(author)    # Since the items are already in serialized form, we leave em
+
+    remote_authors = []
+    # Don't update host or web since those can't change
+    if author_objects:
+        remote_authors = Author.objects.bulk_create(
+            author_objects,
+            ignore_conflicts=True
+        )
+
+    # Combine the results
+    final_results = list(local_authors) + remote_authors
+
+    # Sorts based on how similar it is to the query
+    final_results.sort(
+        key=lambda author: fuzz.partial_ratio(query, author.displayName),  # In case of Nones
+        reverse=True
+    )
+
+    return final_results[:item_count]
+    
+
+def get_author(fqid:str, host:str=""):
+    # Gets an author either locally or fetches from their node
+    # Creates a local object for the author if they don't exist locally
+    # Returns None if we got no response
+
+    author_local = Author.objects.filter(id=fqid, host__contains=host).first()
+
+    if not author_local:
+
+        remote_node = RemoteNode.objects.filter(host__istartswith="")
+
+        # Since authors profiles are always public
+        response = requests.get(url=fqid, timeout=3)
+
+        if response.status_code == 200:
+            data = response.json()
+            serializer = AuthorSerializer(data=data)
+            if serializer.is_valid():
+                serializer.save(remote=True)
+                return serializer.data
+        
+        # Either we failed to get anything from the server or the returned author information wasn't valid
+        return None
+
+    return serialize(author_local)
+
+
 
 def friends(author_a: Author, author_b: Author) -> bool:
     afb = author_b in author_a.followers.all()
@@ -238,3 +342,36 @@ def can_view_like(user, like):
         return False  # Assume not
 
     return can_view_entry(user, target_entry)
+
+def url_to_base64(url):
+    """
+    Converts from a URL to base64
+    """
+    resp = requests.get(url)
+    if resp.status_code != 200:
+        raise ValueError(f"Could not fetch image: {url}")
+
+    content_type = resp.headers.get("Content-Type", "image/png")
+    encoded = base64.b64encode(resp.content).decode("utf-8")
+    return content_type, encoded
+
+def base64_to_data_url(content_type, b64_string):
+    """
+    Converts a base64 to a URL
+    """
+    return f"data:{content_type};base64,{b64_string}"
+
+def encode_uploaded_image(image_file):
+    content_type = getattr(image_file, "content_type", None)
+    if content_type not in {"image/png", "image/jpeg"}:
+        return None, None, "Only PNG and JPEG are allowed."
+
+    raw_bytes = image_file.read()
+    if not raw_bytes:
+        return None, None, "Uploaded image is empty."
+
+    encoded = base64.b64encode(raw_bytes).decode("utf-8")
+    return content_type, encoded, None
+
+def require_staff(request):
+    return request.user.is_authenticated and request.user.is_staff

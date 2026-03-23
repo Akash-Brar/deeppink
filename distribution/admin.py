@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification, Message, InboxEntry, RemoteNode, HostedImage
+from .classes.models import Author, Entry, Comment, Like, FollowRequest, Notification, Message, InboxEntry, RemoteNode, HostedImage
 
 # Register models for Django admin interface
 admin.site.register(Author)

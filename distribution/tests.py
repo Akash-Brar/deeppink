@@ -10,8 +10,8 @@ from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, Comment, HostedImage, Like, Notification, FollowRequest, InboxEntry
-from .serializers import LikeSerializer, AuthorSerializer
+from .classes.models import *
+from .classes.serializers import LikeSerializer, AuthorSerializer
 
 from zoneinfo import ZoneInfo
 from django.utils import timezone
