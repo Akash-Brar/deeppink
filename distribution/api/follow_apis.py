@@ -80,7 +80,13 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method=='GET':
-        if foreign_author in author.followers.all():
+        if foreign_author.remote:
+            target_url = f"{foreign_author.id.rstrip('/')}/following/{author.id.rstrip('/')}"
+            response = send(foreign_author.host, target_url)
+            if not response:
+                return Response({"error": "Remote node unavailable"}, status=404)
+            return Response(status=200)
+        elif foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
             return Response(data=foreign_serializer.data, status=200)
         else:
@@ -167,7 +173,7 @@ def following_list_api(request, author_serial):
 def following_api(request, author_serial, foreign_author_fqid):
     """
     GET: Check if author_serial is following foreign_author
-    PUT: Generates a follow request to foreign_author
+    PUT: Generates a follow request to foreign_author (and automatically assumes followed locally per spec)
     DELETE: Unfollows foreign_author
     """
 
@@ -175,13 +181,7 @@ def following_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
 
     if request.method == 'GET':
-        if foreign_author.remote:
-            target_url = f"{foreign_author.id.rstrip('/')}/followers/{author.id.rstrip('/')}"
-            response = send(foreign_author.host, target_url, method=Methods.GET)
-            if not response:
-                return Response({"error": "Remote node unavailable"}, status=404)
-            return Response(status=200)
-        elif foreign_author in author.following.all():
+        if foreign_author in author.following.all():
             return Response(AuthorSerializer(foreign_author).data, status=200)
         else:
             return Response({'error': 'Not following'}, status=404)
@@ -195,35 +195,32 @@ def following_api(request, author_serial, foreign_author_fqid):
         if foreign_author in author.following.all():
             return Response({'error':'You are already following this author.'}, status=409)
         
-        follow_request, created = FollowRequest.objects.get_or_create(
+        author.following.add(foreign_author)
+        
+        follow_request = FollowRequest(
             actor=author,
             object=foreign_author,
-            defaults={'summary': f"{author.displayName} wants to follow {foreign_author.displayName}"}
+            summary=f"{author.displayName} wants to follow {foreign_author.displayName}"
         )
         
-        # Send to remote node if foreign author is remote
         if foreign_author.remote:
             target_url = f"{foreign_author.id.rstrip('/')}/inbox"
             result = send(foreign_author.host, target_url, serialize(follow_request), Methods.POST)
             if not result:
-                follow_request.delete()
+                author.following.remove(foreign_author)
                 return Response({"error": "Remote node unavailable"}, status=502)
-
         else:
+            follow_request.save()
             Notification.objects.create(recipient=foreign_author, content=follow_request)
             
-        return Response(status=201 if created else 200)
+        return Response(status=201)
         
     if request.method == 'DELETE':
-        if foreign_author.remote:
-            target_url = f"{foreign_author.id.rstrip('/')}/followers/{author.id.rstrip('/')}"
-            result = send(foreign_author.host, target_url, method=Methods.DELETE)
-            if not result:
-                return Response({'error': 'Remote node unavailable'}, status=502)
-            return Response(status=204)
-            
         if foreign_author in author.following.all():
             author.following.remove(foreign_author)
+            
+            # If there's an outbound follow request locally (for local users), delete it.
+            FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
             return Response(status=204)
         else:
             return Response({'error': 'Not following'}, status=404)
