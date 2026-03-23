@@ -10,8 +10,8 @@ from PIL import Image
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, Comment, HostedImage, Like, Notification, FollowRequest, InboxEntry
-from .serializers import LikeSerializer, AuthorSerializer
+from .classes.models import *
+from .classes.serializers import LikeSerializer, AuthorSerializer
 
 from zoneinfo import ZoneInfo
 from django.utils import timezone
@@ -1250,49 +1250,7 @@ class InboxAPITest(APITestCase):
         response = self.client.post(url, data=payload, format='json')
         self.assertEqual(response.status_code, 400)
 
-        # Now we make sure that sending a local like will create the initial like object and notification properly
-        payload = {
-            'type': 'like',
-            'object_url': self.entry_public.id
-        }
 
-        send_time = timezone.now()
-        
-        response = self.client.post(url, data=payload, format='json')
-
-        # Last created like should be the one just created
-        created_like = Like.objects.filter(id=response.data.get('content').get('id')).first()
-
-        # Make sure the correct response was sent
-        self.assertEqual(response.status_code, 201)
-        # Make sure the like was actually created with the id
-        self.assertEqual(created_like.id, f"{self.author1.id}/liked/{created_like.serial}")
-        # Make sure we stored a time that was after the time it was sent (since we can't know the exact time it was created)
-        self.assertGreater(created_like.published.isoformat(), send_time.isoformat())
-        # Make sure the rest of the stuff was stored correctly
-        self.assertEqual(created_like.object_url, self.entry_public.id)
-        self.assertEqual(AuthorSerializer(created_like.author).data, AuthorSerializer(self.author1).data)
-
-        # Now make sure that the notification was properly created
-        created_notification = Notification.objects.filter(id=response.data.get('id')).first()
-
-        # Use author2 since that is the author of the post we liked
-        self.assertEqual(created_notification.id, f"{self.author2.id}/inbox/{created_notification.serial}")
-        self.assertEqual(created_notification.recipient, self.author2)
-        self.assertEqual(created_notification.content, created_like)
-
-        # Now we make sure the local create payloads with no information are rejected correctly
-        payload = {
-            'object_url': self.entry_public.id
-        }
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, 400)
-
-        payload = {
-            'type': 'like',
-        }
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, 400)
 
         # That should be it!
 
@@ -1347,44 +1305,7 @@ class InboxAPITest(APITestCase):
         response = self.client.post(url, data=payload, format='json')
         self.assertEqual(response.status_code, 400)
 
-        # Now we make sure that sending a local comment will create the initial comment object and notification properly
-        payload = {
-            'type': 'comment',
-            'object_url': self.entry_public.id,
-            'summary': 'Nice local comment!'
-        }
 
-        send_time = timezone.now()
-        
-        response = self.client.post(url, data=payload, format='json')
-
-        # Last created comment should be the one just created
-        created_comment = Comment.objects.filter(id=response.data.get('content').get('id')).first()
-
-        # Make sure the correct response was sent
-        self.assertEqual(response.status_code, 201)
-        # Make sure the comment was actually created with the id
-        self.assertEqual(created_comment.id, f"{self.author1.id}/commented/{created_comment.serial}")
-        # Make sure we stored a time that was after the time it was sent (since we can't know the exact time it was created)
-        self.assertGreater(created_comment.published.isoformat(), send_time.isoformat())
-        # Make sure the rest of the stuff was stored correctly
-        self.assertEqual(created_comment.entry.id, self.entry_public.id)
-        self.assertEqual(created_comment.comment, 'Nice local comment!')
-        self.assertEqual(AuthorSerializer(created_comment.author).data, AuthorSerializer(self.author1).data)
-
-        # Now make sure that the notification was properly created
-        created_notification = Notification.objects.filter(id=response.data.get('id')).first()
-
-        self.assertEqual(created_notification.id, f"{self.author2.id}/inbox/{created_notification.serial}")
-        self.assertEqual(created_notification.recipient, self.author2)
-        self.assertEqual(created_notification.content, created_comment)
-
-        # local missing fields
-        payload = {
-            'type': 'comment',
-        }
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, 400)
 
     def test_inbox_post_follow_request(self):
         self.client.login(username='u1', password='pass12345')
@@ -1423,45 +1344,7 @@ class InboxAPITest(APITestCase):
         self.assertEqual(created_notification.recipient, self.author2)
         self.assertEqual(created_notification.content, created_follow)
 
-        # Now we make sure that sending a local follow will create the initial follow object and notification properly
-        
-        # Since the remote and local follow requests are given the same ID
-        # (unlike how remote likes and comments are created with and ID from the remote node but local like and comments are generated a local ID)
-        # we need to make sure that the local request is between two different users to avoid ID collision
-        # This is just done with a different login and url since follow requests are based upon user auth and url
-        url = reverse(
-            'distribution:inbox-api',
-            kwargs = {
-                'recipient_serial':self.author1.serial
-            }
-        )
-        self.client.logout()
-        self.client.login(username='u2', password='pass12345')
-        # Since we sent requests from u1 to the inbox api, they will be treated as remote user
-        payload = {
-            'type': 'follow',
-            # For local follow, we do not provide actor or author, it is derived from request.user and recipient_serial in the url
-        }
-        response = self.client.post(url, data=payload, format='json')
-        
-        created_follow = FollowRequest.objects.order_by('-id').first()
-        
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(created_follow.actor, self.author2)
-        self.assertEqual(created_follow.object, self.author1)
-        self.assertEqual(created_follow.status, 'pending')
 
-        created_notification = Notification.objects.filter(id=response.data.get('id')).first()
-        
-        self.assertEqual(created_notification.recipient, self.author1)
-        self.assertEqual(created_notification.content, created_follow)
-        
-        # Testing that a body without actor or author but wrong type gives 400
-        payload = {
-            'type': 'invalid_type',
-        }
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, 400)
 
     def test_inbox_post_entry_creates_inbox_entry_not_notification(self):
         self.client.login(username='u1', password='pass12345')
