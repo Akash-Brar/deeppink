@@ -63,58 +63,6 @@ class Author(models.Model):
         return self.displayName
 
 
-class Entry(models.Model):
-    class Visibility(models.TextChoices):
-        PUBLIC = 'PUBLIC', 'Public'
-        FRIENDS = 'FRIENDS', 'Friends-Only'
-        UNLISTED = 'UNLISTED', 'Unlisted'
-        DELETED = 'DELETED', 'Deleted'
-
-    class ContentType(models.TextChoices):
-        MARKDOWN = 'text/markdown', 'Markdown'
-        PLAIN = 'text/plain', 'Plain Text'
-        BASE64 = 'application/base64', 'Base64'
-        PNG = 'image/png;base64', 'PNG Image'
-        JPEG = 'image/jpeg;base64', 'JPEG Image'
-        HYBRID = 'text+image', 'Hybrid'
-
-    id = models.URLField(primary_key=True, max_length=500, blank=True)
-    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
-    
-    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
-    
-    title = models.CharField(max_length=255)
-    description = models.TextField(blank=True)
-    contentType = models.CharField(max_length=50, choices=ContentType.choices, default=ContentType.PLAIN)
-    content = models.TextField()
-    published = models.DateTimeField(default=timezone.now, db_index=True)
-    visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
-    web = models.URLField(max_length=500, blank=True, null=True)
-    github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
-    image = models.ForeignKey(HostedImage, on_delete=models.SET_NULL, null=True, blank=True)
-
-    def save(self, *args, **kwargs):
-        if not self.id:
-            self.id = f"{self.author.id}/entries/{self.serial}"
-            
-            if not self.web:
-                clean_host = self.author.host.rstrip('/')
-                self.web = f"{clean_host}/authors/{self.author.serial}/entries/{self.serial}"
-                
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        """
-        Soft delete: Instead of removing the row from the database,
-        I am changing its visibility to DELETED to keep it in the admin logs.
-        This is for one of my user stories - ethan
-        """
-        self.visibility = self.Visibility.DELETED
-        self.save()
-
-    def __str__(self):
-        return f"{self.title} by {self.author.displayName}"
-
 
 class Comment(models.Model):
     id = models.URLField(primary_key=True, max_length=500, blank=True)
@@ -232,7 +180,58 @@ class HostedImage(models.Model):
 
     def __str__(self):
         return f"HostedImage {self.serial}"
+    
+class Entry(models.Model):
+    class Visibility(models.TextChoices):
+        PUBLIC = 'PUBLIC', 'Public'
+        FRIENDS = 'FRIENDS', 'Friends-Only'
+        UNLISTED = 'UNLISTED', 'Unlisted'
+        DELETED = 'DELETED', 'Deleted'
 
+    class ContentType(models.TextChoices):
+        MARKDOWN = 'text/markdown', 'Markdown'
+        PLAIN = 'text/plain', 'Plain Text'
+        BASE64 = 'application/base64', 'Base64'
+        PNG = 'image/png;base64', 'PNG Image'
+        JPEG = 'image/jpeg;base64', 'JPEG Image'
+        HYBRID = 'text+image', 'Hybrid'
+
+    id = models.URLField(primary_key=True, max_length=500, blank=True)
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
+    
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    contentType = models.CharField(max_length=50, choices=ContentType.choices, default=ContentType.PLAIN)
+    content = models.TextField()
+    published = models.DateTimeField(default=timezone.now, db_index=True)
+    visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
+    web = models.URLField(max_length=500, blank=True, null=True)
+    github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
+    image = models.ForeignKey(HostedImage, on_delete=models.SET_NULL, null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            self.id = f"{self.author.id}/entries/{self.serial}"
+            
+            if not self.web:
+                clean_host = self.author.host.rstrip('/')
+                self.web = f"{clean_host}/authors/{self.author.serial}/entries/{self.serial}"
+                
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        """
+        Soft delete: Instead of removing the row from the database,
+        I am changing its visibility to DELETED to keep it in the admin logs.
+        This is for one of my user stories - ethan
+        """
+        self.visibility = self.Visibility.DELETED
+        self.save()
+
+    def __str__(self):
+        return f"{self.title} by {self.author.displayName}"
 
 class InboxEntry(models.Model):
     recipient = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="inbox_entries")
