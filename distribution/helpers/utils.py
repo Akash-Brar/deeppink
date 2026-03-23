@@ -316,25 +316,34 @@ def push_entry_to_followers(entry: Entry, prev_status: Entry.Visibility = None):
     else:
         push_entry_edit_to_audience(entry, prev_status)
 
+def can_author_view_entry(author: Author, entry: Entry):
+    """Check if an Author model instance has permission to view an Entry. Works for remote authors too."""
+    if not entry:
+        return False
+    if entry.visibility == Entry.Visibility.DELETED:
+        return False
+    if entry.visibility in [Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED]:
+        return True
+    if entry.visibility == Entry.Visibility.FRIENDS:
+        return author == entry.author or friends(entry.author, author)
+    return False
+
 def can_view_entry(user, entry):
     # Admins can always view all entries
     if user.is_superuser:
         return True
     if user.is_authenticated and user.is_staff:
         return True
+    if not entry:
+        return False
     if entry.visibility == Entry.Visibility.DELETED:
         return None
-    if entry.visibility == Entry.Visibility.PUBLIC:
-        return True
-    if entry.visibility == Entry.Visibility.UNLISTED:
+    if entry.visibility in [Entry.Visibility.PUBLIC, Entry.Visibility.UNLISTED]:
         return True
     # At this point we need to check authorization
     if not user.is_authenticated or not hasattr(user, "author"):
         return False
-    if entry.visibility == Entry.Visibility.FRIENDS:
-        return user.author == entry.author or friends(entry.author, user.author)
-    # If we somehow slip throgh we assume false
-    return False
+    return can_author_view_entry(user.author, entry)
 
 def like_target(like):
     entry = Entry.objects.filter(id=like.object_url).first()
@@ -375,8 +384,8 @@ def base64_to_data_url(content_type, b64_string):
 
 def encode_uploaded_image(image_file):
     content_type = getattr(image_file, "content_type", None)
-    if content_type not in {"image/png", "image/jpeg"}:
-        return None, None, "Only PNG and JPEG are allowed."
+    if content_type not in {"image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"}:
+        return None, None, f"Unsupported image format: {content_type}. Please use PNG, JPEG, GIF, or WebP."
 
     raw_bytes = image_file.read()
     if not raw_bytes:

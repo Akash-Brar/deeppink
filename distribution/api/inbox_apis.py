@@ -117,6 +117,11 @@ def inbox_api(request, recipient_serial):
                 
             if content_serializer.is_valid():
                 content = content_serializer.save(author=author, id=like_id, published=published) 
+                
+                target_entry = like_target(content)
+                if not target_entry or not can_author_view_entry(author, target_entry):
+                    content.delete()
+                    return Response({"error": "You do not have permission to like this"}, status=403)
             else:
                 return Response(content_serializer.errors, status=400)
         elif content_type == 'entry':
@@ -165,6 +170,10 @@ def inbox_api(request, recipient_serial):
                 content_serializer = CommentSerializer(data=data)
                 
             if content_serializer.is_valid():
+                entry = content_serializer.validated_data.get('entry')
+                if not can_author_view_entry(author, entry):
+                    return Response({"error": "You do not have permission to comment on this entry"}, status=403)
+                
                 content = content_serializer.save(author=author, id=comment_id, published=published)
             else:
                 return Response(content_serializer.errors, status=400)

@@ -19,7 +19,23 @@
 
   {{ author_data|json_script:"author_data" }}
 
-    <div id="toast-container"></div>
+    <div id="toast-container">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="toast-msg show" style="margin-bottom: 8px; {% if message.tags == 'error' %}background: var(--pink); color: white;{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+            <script>
+                setTimeout(() => {
+                    document.querySelectorAll('#toast-container .toast-msg.show').forEach(el => {
+                        el.classList.remove('show');
+                        setTimeout(() => el.remove(), 300);
+                    });
+                }, 5000);
+            </script>
+        {% endif %}
+    </div>
     <nav class="navbar">
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
