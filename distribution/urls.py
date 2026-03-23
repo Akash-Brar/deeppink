@@ -44,11 +44,8 @@ urlpatterns = [
 
     # ======== FOLLOW APIS ========
     path('api/authors/<uuid:author_serial>/followers/', api.follower_list_api, name='follower-list-api'),
-    path('api/authors/<uuid:author_serial>/followers/<path:foreign_author_fqid>', api.follow_response_api, name='follower-api'),
     path('api/authors/<uuid:author_serial>/following/', api.following_list_api, name='following-list-api'),
-    path('api/authors/<uuid:author_serial>/following/<path:foreign_author_fqid>', api.following_api, name='following-api'),
     path('api/authors/<uuid:author_serial>/follow_requests/', api.follow_request_list_api, name='follow-request-list-api'),
-    path('api/authors/<uuid:author_serial>/follow_requests/<path:foreign_author_fqid>', api.outbound_follow_request_api, name='outbound-follow-request-api'),
 
     # ======== ENTRY VIEWS ========
     path('entries/create/', views.create_entry_view, name='create-entry'),
@@ -68,9 +65,7 @@ urlpatterns = [
     # For checking if a user has already liked an object without grabbing all their likes or searching through the likes
     # Must be authenticated because otherwise how would you have liked it??
     path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/likes/<uuid:actor_serial>', api.entry_like_check_api, name='entry-like-check-api'),
-    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/<uuid:actor_serial>', api.comment_like_check_api, name='comment-like-check-api'),
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/likes/", api.entry_likes_api, name="entry-likes-api"),
-    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/", api.comment_likes_api, name="comment-likes-api"),
     path("api/authors/<uuid:author_serial>/liked/", api.liked_list_api, name="liked-list-api"),
     path("api/authors/<uuid:author_serial>/liked/<uuid:like_serial>/", api.liked_detail_api, name="liked-detail-api"),
 
@@ -81,7 +76,6 @@ urlpatterns = [
     path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/", api.entry_comments_api, name="entry-comments-api"),
     path("api/authors/<uuid:author_serial>/commented/", api.commented_list_api, name="commented-list-api"),
     path("api/authors/<uuid:author_serial>/commented/<uuid:comment_serial>/", api.commented_detail_api, name="commented-detail-api"),
-    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/', api.single_entry_comment_api, name='entry-single-comment-api'),
 
 
     # ======== CONTENT VIEWS ========
@@ -95,13 +89,19 @@ urlpatterns = [
     path('api/search/', api.search_users, name='search'),
 
     # ======== FQID APIS (has to be last since <path:> is greedy and takes everything, and urls are evaluated top down) ========
-    path('api/authors/<path:author_fqid>/liked/', api.fqid_author_liked_api, name='fqid-author-liked-api'),
-    path('api/authors/<path:author_fqid>/commented/', api.fqid_author_commented_api, name='fqid-author-commented-api'),
-    path('api/authors/<path:author_fqid>/', api.fqid_author_api, name='fqid-author-api'),
     path('api/entries/<path:entry_fqid>/comments/', api.fqid_entry_comments_api, name='fqid-entry-comments-api'),
     path('api/entries/<path:entry_fqid>/likes/', api.fqid_entry_likes_api, name='fqid-entry-likes-api'),
     path('api/entries/<path:entry_fqid>/image/', api.fqid_entry_image_api, name='fqid-entry-image-api'),
     path('api/entries/<path:entry_fqid>/', api.fqid_entry_api, name='fqid-entry-api'),
     path('api/liked/<path:like_fqid>/', api.fqid_liked_api, name='fqid-liked-api'),
     path('api/commented/<path:comment_fqid>/', api.fqid_commented_api, name='fqid-commented-api'),
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/<uuid:actor_serial>', api.comment_like_check_api, name='comment-like-check-api'),
+    path("api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes/", api.comment_likes_api, name="comment-likes-api"),
+    path('api/authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/', api.single_entry_comment_api, name='entry-single-comment-api'),
+    path('api/authors/<uuid:author_serial>/followers/<path:foreign_author_fqid>', api.follow_response_api, name='follower-api'),
+    path('api/authors/<uuid:author_serial>/following/<path:foreign_author_fqid>', api.following_api, name='following-api'),
+    path('api/authors/<uuid:author_serial>/follow_requests/<path:foreign_author_fqid>', api.outbound_follow_request_api, name='outbound-follow-request-api'),
+    path('api/authors/<path:author_fqid>/liked/', api.fqid_author_liked_api, name='fqid-author-liked-api'),
+    path('api/authors/<path:author_fqid>/commented/', api.fqid_author_commented_api, name='fqid-author-commented-api'),
+    path('api/authors/<path:author_fqid>/', api.fqid_author_api, name='fqid-author-api'),
 ]

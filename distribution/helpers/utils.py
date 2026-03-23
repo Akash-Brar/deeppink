@@ -39,7 +39,7 @@ def send(host, target_url, payload, method:Methods=Methods.GET):
         remote = RemoteNode.objects.get(host=host)
 
         response = method(
-            url=target_url,
+            url=target_url.rstrip('/')+'/',
             json=payload,
             auth=(remote.username, remote.password),
             timeout=5
