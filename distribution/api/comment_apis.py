@@ -323,7 +323,7 @@ def liked_list_api(request, author_serial):
             if not can_view_entry(request.user, comment.entry): return Response(status=404)
             foreign_author = comment.entry.author
         
-        if foreign_author.remote: send(foreign_author.host, f"{foreign_author.id.rstrip('/')}/inbox/", serialize(like))
+        if foreign_author.remote: send(foreign_author.host, f"{foreign_author.id.rstrip('/')}/inbox/", serialize(like), Methods.POST)
 
         return Response(serialize(like), status=201)
 
@@ -447,7 +447,7 @@ def commented_list_api(request, author_serial):
         # If the other is from a remote node we send it off to their inbox, otherwise just make a notification here
         if entry.author.remote:
             target_url = f"{entry.author.id.rstrip('/')}/inbox"
-            send(entry.author.host, target_url, serialize(comment))
+            send(entry.author.host, target_url, serialize(comment), Methods.POST)
         else:
             Notification.objects.create(
                 recipient=entry.author,

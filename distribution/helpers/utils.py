@@ -240,7 +240,7 @@ def previous_remote_entry_targets(entry: Entry, prev_status: Entry.Visibility = 
 
 
 def send_entry_to_remote_target(entry: Entry, recipient_id: str, recipient_host: str):
-    success = send(recipient_host, _inbox_url_for_author_id(recipient_id), serialize(entry))
+    success = send(recipient_host, _inbox_url_for_author_id(recipient_id), serialize(entry), Methods.POST)
     if success:
         record_entry_delivery_target(entry, recipient_id, recipient_host)
     return success
