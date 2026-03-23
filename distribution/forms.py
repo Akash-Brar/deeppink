@@ -38,7 +38,7 @@ class EntryForm(forms.Form):
         (Entry.ContentType.HYBRID, "hybrid"),
     ])
 
-    image_file = forms.FileField(required=False)
+    image = forms.ImageField(required=False)
 
     visibility = forms.ChoiceField(choices=[
         (Entry.Visibility.PUBLIC, 'Public'),
