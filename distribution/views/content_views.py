@@ -54,11 +54,14 @@ def stream_view(request):
                 if friends(current_author, author)
             ]
 
-            raw_entries = Entry.objects.exclude(
+            entries = Entry.objects.exclude(
                 visibility=Entry.Visibility.DELETED
+            ).filter(
+                Q(visibility=Entry.Visibility.PUBLIC) |
+                Q(visibility=Entry.Visibility.UNLISTED, author__in=following_authors) |
+                Q(visibility=Entry.Visibility.FRIENDS, author__in=friend_authors) |
+                Q(author=current_author)
             ).distinct().order_by('-published')
-
-            entries = [entry for entry in raw_entries if can_view_entry(request.user, entry)]
 
         except Author.DoesNotExist:
             entries = Entry.objects.filter(
