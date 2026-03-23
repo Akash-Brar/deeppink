@@ -49,9 +49,8 @@
         {% endif %}
 
         {% if entry.image %}
-          <img src="{{ entry.image.url }}">
-        {% elif entry.contentType == 'image/png;base64' or entry.contentType == 'image/jpeg;base64' %}
-          <img src="data:{{ entry.contentType }},{{ entry.content }}">
+          <img src="{{ entry.image.url }}" alt="{{ entry.title }}" 
+               style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; margin-top: 12px;" />
         {% endif %}
       </div>
     </div>
