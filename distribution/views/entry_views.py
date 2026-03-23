@@ -82,6 +82,13 @@ def create_entry_view(request):
                 entry.image_base64 = encoded
                 entry.image_content_type = content_type
 
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
+                entry.image_base64 = None
+                entry.image_content_type = None
+
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                entry.content = ""
+
             if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not entry.content:
                 form.add_error(None, "You must provide some text for this content type.")
                 return render(request, 'distribution/create_entry.html', {'form': form})
@@ -173,6 +180,13 @@ def edit_entry_view(request, author_serial, entry_serial):
                     return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
                 entry.image_base64 = encoded
                 entry.image_content_type = content_type
+
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
+                entry.image_base64 = None
+                entry.image_content_type = None
+
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                entry.content = ""
 
             if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not entry.content:
                 form.add_error(None, "You must provide some text for this content type.")
