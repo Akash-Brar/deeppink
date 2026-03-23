@@ -91,7 +91,8 @@ class Entry(models.Model):
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
-    image = models.ImageField(upload_to='entries/', null=True, blank=True)
+    image_base64 = models.TextField(blank=True, null=True) 
+    image_content_type = models.CharField(max_length=100, blank=True, null=True)
 
     def save(self, *args, **kwargs):
         if not self.id:
@@ -106,12 +107,15 @@ class Entry(models.Model):
     def delete(self, *args, **kwargs):
         """
         Soft delete: Instead of removing the row from the database,
-        I am changing its visibility to DELETED to keep it in the admin logs.
         This is for one of my user stories - ethan
         """
         self.visibility = self.Visibility.DELETED
         self.save()
-
+    @property
+    def image_data_url(self):
+        if self.image_base64 and self.image_content_type:
+            return f"data:{self.image_content_type};base64,{self.image_base64}"
+        return None
     def __str__(self):
         return f"{self.title} by {self.author.displayName}"
 
