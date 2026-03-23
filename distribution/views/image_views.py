@@ -69,13 +69,13 @@ def image_upload_page(request):
         img_url = request.build_absolute_uri(f"/api/images/{hosted.serial}/content/")
         md = f"![{alt}]({img_url})" if alt else f"![]({img_url})"
 
-        return render(request, "distribution/image_upload.html", {
-            "hosted": hosted,
-            "markdown": md,
-            "hosted_images": HostedImage.objects.order_by("-published"),
-        })
+        request.session["uploaded_image_markdown"] = md
+        return redirect("distribution:image-upload-page")
+
+    markdown = request.session.pop("uploaded_image_markdown", None)
 
     return render(request, "distribution/image_upload.html", {
+        "markdown": markdown,
         "hosted_images": HostedImage.objects.order_by("-published"),
     })
 
