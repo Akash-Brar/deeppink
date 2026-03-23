@@ -198,7 +198,11 @@ def following_api(request, author_serial, foreign_author_fqid):
         # Send to remote node if foreign author is remote
         if foreign_author.remote:
             target_url = f"{foreign_author.id.rstrip('/')}/inbox"
-            send(foreign_author.host, target_url, serialize(follow_request), Methods.POST)
+            result = send(foreign_author.host, target_url, serialize(follow_request), Methods.POST)
+            if not result:
+                follow_request.delete()
+                return Response({"error": "Remote node unavailable"}, status=502)
+
         else:
             Notification.objects.create(recipient=foreign_author, content=follow_request)
             

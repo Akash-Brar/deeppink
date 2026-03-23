@@ -128,7 +128,9 @@ def comment_list_api(request):
             author = get_object_or_404(Author, user=request.user)
             serializer.save(author=author)
 
-            send(author.host, f"{author.id.rstrip('/')}/inbox", serializer.data, Methods.POST)
+            if not send(author.host, f"{author.id.rstrip('/')}/inbox", serializer.data, Methods.POST):
+                serializer.instance.delete()
+                return Response({"error": "Remote node unavailable"}, status=502)
 
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
@@ -323,7 +325,11 @@ def liked_list_api(request, author_serial):
             if not can_view_entry(request.user, comment.entry): return Response(status=404)
             foreign_author = comment.entry.author
         
-        if foreign_author.remote: send(foreign_author.host, f"{foreign_author.id.rstrip('/')}/inbox/", serialize(like), Methods.POST)
+        if foreign_author.remote:
+            result = send(foreign_author.host, f"{foreign_author.id.rstrip('/')}/inbox/", serialize(like), Methods.POST)
+            if not result:
+                like.delete()
+                return Response({"error": "Remote node unavailable"}, status=502)
 
         return Response(serialize(like), status=201)
 
@@ -447,7 +453,10 @@ def commented_list_api(request, author_serial):
         # If the other is from a remote node we send it off to their inbox, otherwise just make a notification here
         if entry.author.remote:
             target_url = f"{entry.author.id.rstrip('/')}/inbox"
-            send(entry.author.host, target_url, serialize(comment), Methods.POST)
+            result = send(entry.author.host, target_url, serialize(comment), Methods.POST)
+            if not result:
+                comment.delete()
+                return Response({"error": "Remote node unavailable"}, status=502)
         else:
             Notification.objects.create(
                 recipient=entry.author,
