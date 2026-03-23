@@ -25,6 +25,24 @@ class AuthorSerializer(serializers.ModelSerializer):
     def get_type(self, obj):
         return "author"
 
+    def create(self, validated_data):
+        # Pop custom kwargs that are for save(), not for Author.__init__()
+        web_root = validated_data.pop('web_root', None)
+        remote = validated_data.pop('remote', False)
+        author = Author(**validated_data)
+        author.remote = remote
+        author.save(web_root=web_root)
+        return author
+
+    def update(self, instance, validated_data):
+        web_root = validated_data.pop('web_root', None)
+        remote = validated_data.pop('remote', instance.remote)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.remote = remote
+        instance.save(web_root=web_root)
+        return instance
+
 class AuthorProfileSerializer(AuthorSerializer):
     """
     This is the serializer for the Author when used in a Profile. It includes extraneous information that is not needed in embeddings like comments.
