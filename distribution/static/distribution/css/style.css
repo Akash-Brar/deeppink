@@ -1369,3 +1369,25 @@ section ul li h4 {
 [data-theme="dark"] .search-result,
 [data-theme="dark"] .search-placeholder,
 [data-theme="dark"] .search-no-result { color: white; }
+
+.entry-title,
+.entry-content,
+.entry-description-detail,
+.profile-description,
+h3, h4, p {
+    word-break: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+}
+
+.markdown-body {
+    word-break: break-word;
+    overflow-wrap: break-word;
+}
+
+.entry-content a,
+.entry-content code,
+.entry-content pre {
+    word-break: break-all;
+    overflow-wrap: anywhere;
+}

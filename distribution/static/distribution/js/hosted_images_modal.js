@@ -1,10 +1,21 @@
 document.addEventListener("DOMContentLoaded", () => {
-
   const modal = document.getElementById("hostedImagesModal");
   const openBtn = document.getElementById("openHostedImagesBtn");
   const closeBtn = document.getElementById("closeHostedImagesBtn");
   const contentField = document.querySelector('textarea[name="content"]');
   const contentTypeField = document.querySelector('[name="contentType"]');
+
+  function closeHostedImagesModal() {
+    if (!modal) return;
+    modal.classList.remove("active");
+    modal.setAttribute("aria-hidden", "true");
+  }
+
+  function openHostedImagesModal() {
+    if (!modal) return;
+    modal.classList.add("active");
+    modal.setAttribute("aria-hidden", "false");
+  }
 
   function updateHostedImageButtonVisibility() {
     if (!openBtn || !contentTypeField) return;
@@ -13,23 +24,17 @@ document.addEventListener("DOMContentLoaded", () => {
       openBtn.style.display = "inline-block";
     } else {
       openBtn.style.display = "none";
+      closeHostedImagesModal();
     }
   }
 
-  openBtn?.addEventListener("click", () => {
-    modal.classList.add("active");
-    modal.setAttribute("aria-hidden", "false");
-  });
+  openBtn?.addEventListener("click", openHostedImagesModal);
 
-  closeBtn?.addEventListener("click", () => {
-    modal.classList.remove("active");
-    modal.setAttribute("aria-hidden", "true");
-  });
+  closeBtn?.addEventListener("click", closeHostedImagesModal);
 
   modal?.addEventListener("click", (event) => {
     if (event.target === modal) {
-      modal.classList.remove("active");
-      modal.setAttribute("aria-hidden", "true");
+      closeHostedImagesModal();
     }
   });
 
@@ -53,6 +58,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const cursorPos = (before + spacerBefore + markdown).length;
       contentField.setSelectionRange(cursorPos, cursorPos);
+
+      closeHostedImagesModal();
     });
   });
 
@@ -69,7 +76,6 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
           btn.textContent = oldText;
         }, 1200);
-
       } catch (err) {
         console.error("Copy failed:", err);
       }
@@ -78,5 +84,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
   contentTypeField?.addEventListener("change", updateHostedImageButtonVisibility);
   updateHostedImageButtonVisibility();
-
 });
