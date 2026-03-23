@@ -64,52 +64,48 @@ def create_entry_view(request):
 
     if request.method == 'POST':
         form = EntryForm(request.POST, request.FILES)
-        image_file = request.FILES.get("image")
-
         if form.is_valid():
-            content = (form.cleaned_data.get("content") or "").strip()
-            ctype = form.cleaned_data["contentType"]
+            title = form.cleaned_data["title"]
+            description = form.cleaned_data["description"]
+            content_type_choice = form.cleaned_data["contentType"]
+            visibility = form.cleaned_data["visibility"]
+            text_content = (form.cleaned_data.get("content") or "").strip()
+            image_file = request.FILES.get("image")
 
             entry = Entry(
                 author=current_author,
-                title=form.cleaned_data["title"],
-                description=form.cleaned_data["description"],
-                contentType=ctype,
-                visibility=form.cleaned_data["visibility"],
-                content="" 
+                title=title,
+                description=description,
+                contentType=content_type_choice,
+                visibility=visibility,
+                content=text_content if content_type_choice in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN, Entry.ContentType.HYBRID] else ""
             )
 
-            if ctype in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
-                if not content:
-                    form.add_error(None, "You must provide some text for this content type.")
+            if image_file:
+                # Encode the image like profile_edit_view
+                content_type, encoded, error = encode_uploaded_image(image_file)
+                if error:
+                    form.add_error(None, error)
                     return render(request, 'distribution/create_entry.html', {'form': form})
-                entry.content = content
-                entry.image_base64 = None
-                entry.image_content_type = None
+                entry.image_base64 = encoded
+                entry.image_content_type = content_type
 
-            elif ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-                if not image_file:
-                    form.add_error(None, "You must upload an image for this content type.")
-                    return render(request, 'distribution/create_entry.html', {'form': form})
-                entry.content = ""
-                entry.image_content_type = image_file.content_type
-                entry.image_base64 = base64.b64encode(image_file.read()).decode('utf-8')
+            # Validate that content exists if required
+            if content_type_choice in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not text_content:
+                form.add_error(None, "You must provide some text for this content type.")
+                return render(request, 'distribution/create_entry.html', {'form': form})
 
-            elif ctype == Entry.ContentType.HYBRID:
-                if not content and not image_file:
-                    form.add_error(None, "You must provide text or an image for a hybrid post.")
-                    return render(request, 'distribution/create_entry.html', {'form': form})
-                entry.content = content
-                if image_file:
-                    entry.image_content_type = image_file.content_type
-                    entry.image_base64 = base64.b64encode(image_file.read()).decode('utf-8')
+            if content_type_choice in [Entry.ContentType.PNG, Entry.ContentType.JPEG] and not image_file:
+                form.add_error(None, "You must upload an image for this content type.")
+                return render(request, 'distribution/create_entry.html', {'form': form})
 
-            else:
-                form.add_error(None, "Invalid content type.")
+            if content_type_choice == Entry.ContentType.HYBRID and not text_content and not image_file:
+                form.add_error(None, "You must provide text or an image for a hybrid post.")
                 return render(request, 'distribution/create_entry.html', {'form': form})
 
             entry.save()
-            push_entry_to_followers(entry)
+            if entry:
+                push_entry_to_followers(entry)
             return redirect("distribution:stream")
 
     else:
@@ -178,50 +174,42 @@ def edit_entry_view(request, author_serial, entry_serial):
 
     if request.method == "POST":
         form = EntryForm(request.POST, request.FILES)
-        image_file = request.FILES.get("image")
-
         if form.is_valid():
-            prev_visibility = entry.visibility
-            new_type = form.cleaned_data["contentType"]
-            content = (form.cleaned_data.get("content") or "").strip()
-
             entry.title = form.cleaned_data["title"]
             entry.description = form.cleaned_data["description"]
             entry.visibility = form.cleaned_data["visibility"]
-
-            if new_type in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
-                if not content:
-                    form.add_error(None, "You must provide some text for this content type.")
-                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
-                entry.content = content
-                entry.image_base64 = None
-                entry.image_content_type = None
-
-            elif new_type in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-                if not image_file and not entry.image_base64:
-                    form.add_error(None, "You must upload an image for this content type.")
-                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
-                entry.content = ""
-                if image_file:
-                    entry.image_content_type = image_file.content_type
-                    entry.image_base64 = base64.b64encode(image_file.read()).decode('utf-8')
-
-            elif new_type == Entry.ContentType.HYBRID:
-                if not content and not image_file and not entry.image_base64:
-                    form.add_error(None, "You must provide text or an image for a hybrid post.")
-                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
-                entry.content = content
-                if image_file:
-                    entry.image_content_type = image_file.content_type
-                    entry.image_base64 = base64.b64encode(image_file.read()).decode('utf-8')
-
-            else:
-                form.add_error(None, "Invalid content type.")
-                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+            new_type = form.cleaned_data["contentType"]
+            text_content = (form.cleaned_data.get("content") or "").strip()
+            image_file = request.FILES.get("image")
 
             entry.contentType = new_type
+            entry.content = text_content if new_type in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN, Entry.ContentType.HYBRID] else ""
+
+            if image_file:
+                content_type, encoded, error = encode_uploaded_image(image_file)
+                if error:
+                    form.add_error(None, error)
+                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                entry.image_base64 = encoded
+                entry.image_content_type = content_type
+
+            # Validate content
+            if new_type in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not text_content:
+                form.add_error(None, "You must provide some text for this content type.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+            if new_type in [Entry.ContentType.PNG, Entry.ContentType.JPEG] and not entry.image_base64:
+                form.add_error(None, "You must upload an image for this content type.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+            if new_type == Entry.ContentType.HYBRID and not text_content and not entry.image_base64:
+                form.add_error(None, "You must provide text or an image for a hybrid post.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
+            prev_visibility = entry.visibility
             entry.save()
-            push_entry_to_followers(entry, prev_visibility)
+            if entry:
+                push_entry_to_followers(entry, prev_visibility)
             return redirect("distribution:entry-detail", author_serial=entry.author.serial, entry_serial=entry.serial)
 
     else:
