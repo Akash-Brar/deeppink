@@ -61,29 +61,7 @@ class Author(models.Model):
 
     def __str__(self):
         return self.displayName
-    
-class HostedImage(models.Model):
-    id = models.URLField(primary_key=True, max_length=500, blank=True)  # FQID
-    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
 
-    uploader = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="hosted_images")
-    contentType = models.CharField(max_length=100, null=True, blank=True)
-    content = models.TextField(null=True, blank=True)
-    alt = models.CharField(max_length=200, blank=True)
-    published = models.DateTimeField(auto_now_add=True)
-
-    def save(self, *args, **kwargs):
-        if not self.id:
-            clean_host = self.uploader.host.rstrip("/")
-            self.id = f"{clean_host}/api/images/{self.serial}"
-        super().save(*args, **kwargs)
-
-    @property
-    def data_url(self):
-        return f"data:{self.contentType};base64,{self.content}"
-
-    def __str__(self):
-        return f"HostedImage {self.serial}"
 
 class Entry(models.Model):
     class Visibility(models.TextChoices):
@@ -113,8 +91,8 @@ class Entry(models.Model):
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
-    image = models.ForeignKey(HostedImage, on_delete=models.SET_NULL, null=True, blank=True
-    )
+    image_base64 = models.TextField(blank=True, null=True) 
+    image_content_type = models.CharField(max_length=100, blank=True, null=True)
 
     def save(self, *args, **kwargs):
         if not self.id:
@@ -134,7 +112,11 @@ class Entry(models.Model):
         """
         self.visibility = self.Visibility.DELETED
         self.save()
-
+    @property
+    def image_data_url(self):
+        if self.image_base64 and self.image_content_type:
+            return f"data:{self.image_content_type};base64,{self.image_base64}"
+        return None
     def __str__(self):
         return f"{self.title} by {self.author.displayName}"
 
@@ -233,6 +215,28 @@ class Notification(models.Model):
             self.id = f'{self.recipient.id}/inbox/{self.serial}'
         super().save(*args, **kwargs)
 
+class HostedImage(models.Model):
+    id = models.URLField(primary_key=True, max_length=500, blank=True)  # FQID
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+
+    uploader = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="hosted_images")
+    contentType = models.CharField(max_length=100, null=True, blank=True)
+    content = models.TextField(null=True, blank=True)
+    alt = models.CharField(max_length=200, blank=True)
+    published = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            clean_host = self.uploader.host.rstrip("/")
+            self.id = f"{clean_host}/api/images/{self.serial}"
+        super().save(*args, **kwargs)
+
+    @property
+    def data_url(self):
+        return f"data:{self.contentType};base64,{self.content}"
+
+    def __str__(self):
+        return f"HostedImage {self.serial}"
 
 
 class InboxEntry(models.Model):

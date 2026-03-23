@@ -105,9 +105,3 @@ urlpatterns = [
     path('api/liked/<path:like_fqid>/', api.fqid_liked_api, name='fqid-liked-api'),
     path('api/commented/<path:comment_fqid>/', api.fqid_commented_api, name='fqid-commented-api'),
 ]
-
-from django.conf import settings
-from django.conf.urls.static import static
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
