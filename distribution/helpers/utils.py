@@ -128,7 +128,7 @@ def get_author(request, fqid:str=None, author=None, remote=True):
     if author:
         a_serializer = AuthorSerializer(data=author)
         if a_serializer.is_valid():
-            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=remote)
+            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
         return None
 
     # If no dict data provided try to fetch from their node using the FQID
@@ -151,7 +151,7 @@ def get_author(request, fqid:str=None, author=None, remote=True):
         data = response.json()
         a_serializer = AuthorSerializer(data=data)
         if a_serializer.is_valid():
-            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=True)
+            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=True, fqid=fqid)
 
     return None
 

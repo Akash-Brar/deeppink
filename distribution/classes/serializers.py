@@ -29,7 +29,10 @@ class AuthorSerializer(serializers.ModelSerializer):
         # Pop custom kwargs that are for save(), not for Author.__init__()
         web_root = validated_data.pop('web_root', None)
         remote = validated_data.pop('remote', False)
+        fqid = validated_data.pop('fqid', None)
         author = Author(**validated_data)
+        if fqid:
+            author.id = fqid
         author.remote = remote
         author.save(web_root=web_root)
         return author
