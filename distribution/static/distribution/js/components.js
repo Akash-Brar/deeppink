@@ -498,22 +498,21 @@ class CommentSection extends HTMLElement {
 class LiveSearch extends HTMLElement {
     connectedCallback() {
         this.innerHTML = `
-            <div class="search-container" style="position: relative; display: inline-block; margin-left: var(--space-4);">
+            <div class="search-container">
                 
-                <button id="search-toggle-btn" style="background: none; border: none; cursor: pointer; padding: var(--space-1); display: flex; align-items: center; justify-content: center;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--secondary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition: transform var(--transition-fast);" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                <button id="search-toggle-btn" class="search-toggle-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--secondary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="search-icon" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
                         <circle cx="11" cy="11" r="8"></circle>
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
                 </button>
                 
-                <div id="search-dropdown" style="display: none; position: absolute; right: 0; top: calc(100% + var(--space-2)); background: var(--bg-surface); border: var(--border-sm) solid var(--secondary-color); width: 220px; z-index: 1000; padding: var(--space-3); border-radius: var(--border-radius-md); box-shadow: var(--shadow-md);">
+                <div id="search-dropdown" class="search-dropdown">
                     
-                    <input type="text" id="search-input" placeholder="Search users..." autocomplete="off" 
-                           style="width: 100%; box-sizing: border-box; padding: var(--space-2); border-radius: var(--border-radius-sm); border: 1px solid var(--text-muted); font-size: var(--text-sm); outline: none; background: var(--bg-main); color: var(--text-main); font-family: var(--font-sans);">
+                    <input type="text" id="search-input" class="search-input" placeholder="Search users..." autocomplete="off">
                     
-                    <div id="search-results" style="margin-top: var(--space-2); max-height: 250px; overflow-y: auto;">
-                        <p id="search-placeholder" style="color: var(--text-muted); font-size: var(--text-xs); margin: var(--space-1) 0; text-align: center; font-style: italic;">Start typing...</p>
+                    <div id="search-results" class="search-results">
+                        <p id="search-placeholder" class="search-placeholder">Start typing...</p>
                     </div>
                 </div>
             </div>
@@ -528,7 +527,7 @@ class LiveSearch extends HTMLElement {
 
         toggleBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const isHidden = dropdown.style.display === 'none';
+            const isHidden = dropdown.style.display === 'none' || dropdown.style.display === '';
             dropdown.style.display = isHidden ? 'block' : 'none';
             if (isHidden) input.focus();
         });
@@ -540,7 +539,7 @@ class LiveSearch extends HTMLElement {
             
             debounceTimer = setTimeout(async () => {
                 if (query.length < 2) {
-                    resultsContainer.innerHTML = '<p id="search-placeholder" style="color: var(--text-muted); font-size: var(--text-xs); margin: var(--space-1) 0; text-align: center; font-style: italic;">Start typing...</p>';
+                    resultsContainer.innerHTML = '<p id="search-placeholder" class="search-placeholder">Start typing...</p>';
                     return;
                 }
 
@@ -551,7 +550,7 @@ class LiveSearch extends HTMLElement {
                     resultsContainer.innerHTML = ''; 
 
                     if (!data.results || data.results.length === 0) {
-                        resultsContainer.innerHTML = '<p style="color: var(--text-muted); font-size: var(--text-sm); padding: var(--space-2) 0; margin: 0; text-align: center;">No users found.</p>';
+                        resultsContainer.innerHTML = '<p class="search-no-result">No users found.</p>';
                         return;
                     }
 
@@ -559,8 +558,7 @@ class LiveSearch extends HTMLElement {
                         const a = document.createElement('a');
                         a.href = `/authors/${user.serial}/`; 
                         a.textContent = user.displayName;
-                        a.style.cssText = "display: block; padding: var(--space-2); text-decoration: none; color: var(--text-main); font-size: var(--text-sm); font-weight: var(--font-medium); border: none; border-bottom: var(--border-light); border-radius: 0; transition: background var(--transition-fast);";
-                        
+                        a.classList.add('search-result');
                         a.onmouseover = () => a.style.backgroundColor = 'var(--secondary-muted)';
                         a.onmouseout = () => a.style.backgroundColor = 'transparent';
                         
@@ -568,7 +566,7 @@ class LiveSearch extends HTMLElement {
                     });
                 } catch (err) {
                     console.error("Search failed:", err);
-                    resultsContainer.innerHTML = '<p style="color: var(--danger); font-size: var(--text-sm); text-align: center;">Error loading results.</p>';
+                    resultsContainer.innerHTML = '<p class="search-error">Error loading results.</p>';
                 }
             }, 300);
         });
