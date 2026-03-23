@@ -63,53 +63,54 @@ def create_entry_view(request):
     # Get the current author
     current_author = get_object_or_404(Author, user=request.user)
 
+    hosted_images = HostedImage.objects.order_by("-published")
     if request.method == 'POST':
         form = EntryForm(request.POST, request.FILES)   
         #added this to allow uploading images in entry
         image_file = request.FILES.get("image")
 
         if form.is_valid():
-            ctype = form.cleaned_data["contentType"]
-            image = form.cleaned_data.get("image")
-
-            # IMAGE POSTS
-            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-
-                if not image:
-                    form.add_error("image", "Please upload an image.")
-                    return render(request, "distribution/create_entry.html", {
-                        "form": form,
-                        "hosted_images": HostedImage.objects.order_by("-published"),
-                        })
-
-                # convert uploaded image to base64
-                raw_bytes = image.read()
-                b64 = base64.b64encode(raw_bytes).decode("utf-8")
-
-                entry = Entry.objects.create(
-                    author=current_author,
-                    title=form.cleaned_data["title"],
-                    description=form.cleaned_data["description"],
-                    content=b64,
-                    contentType=ctype,
-                    visibility=form.cleaned_data["visibility"],
-                )
-
-                if entry: push_entry_to_followers(entry)
-
-                return redirect("distribution:stream")
-
-            # TEXT / MARKDOWN POSTS
             content = (form.cleaned_data.get("content") or "").strip()
-            if not content:
-                form.add_error("content", "Content is required for non-image posts.")
-                return render(request, "distribution/create_entry.html", {"form": form})
+            ctype = form.cleaned_data["contentType"]
+
+            if ctype in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
+                if not content:
+                    form.add_error(None, "You must provide some text for this content type.")
+                    return render(request, 'distribution/create_entry.html', {
+                        'form': form,
+                        'hosted_images': hosted_images,
+                    })
+                image_file = None
+
+            elif ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                if not image_file:
+                    form.add_error(None, "You must upload an image for this content type.")
+                    return render(request, 'distribution/create_entry.html', {
+                        'form': form,
+                        'hosted_images': hosted_images,
+                    })
+                content = ""
+
+            elif ctype == Entry.ContentType.HYBRID:
+                if not content and not image_file:
+                    form.add_error(None, "You must provide text or an image for a hybrid post.")
+                    return render(request, 'distribution/create_entry.html', {
+                        'form': form,
+                        'hosted_images': hosted_images,
+                    })
+            else:
+                form.add_error(None, "Invalid content type.")
+                return render(request, 'distribution/create_entry.html', {
+                    'form': form,
+                    'hosted_images': hosted_images,
+                })
 
             entry = Entry.objects.create(
                 author=current_author,
                 title=form.cleaned_data["title"],
                 description=form.cleaned_data["description"],
                 content=content,
+                image=image_file,
                 contentType=ctype,
                 visibility=form.cleaned_data["visibility"],
             )
@@ -120,11 +121,9 @@ def create_entry_view(request):
     else:
         form = EntryForm()
 
-    hosted_images = HostedImage.objects.order_by("-published")
-
     return render(request, 'distribution/create_entry.html', {
-        'form': form,
-        'hosted_images': hosted_images,
+            'form': form,
+            'hosted_images': hosted_images,
     })
 
 def entry_detail_view(request, author_serial, entry_serial):
