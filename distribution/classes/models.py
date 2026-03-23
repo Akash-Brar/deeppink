@@ -91,7 +91,7 @@ class Entry(models.Model):
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
-    image = models.ImageField(upload_to='entries/', null=True, blank=True)
+    image = models.ForeignKey(HostedImage, on_delete=models.SET_NULL, null=True, blank=True)
 
     def save(self, *args, **kwargs):
         if not self.id:
