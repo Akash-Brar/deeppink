@@ -205,7 +205,6 @@ def following_api(request, author_serial, foreign_author_fqid):
         
         # Send to remote node if foreign author is remote
         if foreign_author.remote:
-            from .utils import send, serialize
             target_url = f"{foreign_author.id.rstrip('/')}/inbox"
             send(foreign_author.host, target_url, serialize(follow_request))
         else:
