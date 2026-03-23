@@ -60,72 +60,52 @@ def entry_detail_page(request, author_serial, entry_serial):
 
 @login_required(login_url='/login/')
 def create_entry_view(request):
-    # Get the current author
     current_author = get_object_or_404(Author, user=request.user)
 
     if request.method == 'POST':
-        form = EntryForm(request.POST, request.FILES)   
-        #added this to allow uploading images in entry
-        image_file = request.FILES.get("image")
-
+        form = EntryForm(request.POST, request.FILES)
         if form.is_valid():
-            ctype = form.cleaned_data["contentType"]
-            image = form.cleaned_data.get("image")
-
-            # IMAGE POSTS
-            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-
-                if not image:
-                    form.add_error("image", "Please upload an image.")
-                    return render(request, "distribution/create_entry.html", {
-                        "form": form,
-                        "hosted_images": HostedImage.objects.order_by("-published"),
-                        })
-
-                # convert uploaded image to base64
-                raw_bytes = image.read()
-                b64 = base64.b64encode(raw_bytes).decode("utf-8")
-
-                entry = Entry.objects.create(
-                    author=current_author,
-                    title=form.cleaned_data["title"],
-                    description=form.cleaned_data["description"],
-                    content=b64,
-                    contentType=ctype,
-                    visibility=form.cleaned_data["visibility"],
-                )
-
-                if entry: push_entry_to_followers(entry)
-
-                return redirect("distribution:stream")
-
-            # TEXT / MARKDOWN POSTS
-            content = (form.cleaned_data.get("content") or "").strip()
-            if not content:
-                form.add_error("content", "Content is required for non-image posts.")
-                return render(request, "distribution/create_entry.html", {"form": form})
-
-            entry = Entry.objects.create(
+            entry = Entry(
                 author=current_author,
-                title=form.cleaned_data["title"],
-                description=form.cleaned_data["description"],
-                content=content,
-                contentType=ctype,
-                visibility=form.cleaned_data["visibility"],
+                title=form.cleaned_data['title'],
+                description=form.cleaned_data['description'],
+                contentType=form.cleaned_data['contentType'],
+                visibility=form.cleaned_data['visibility'],
+                content=form.cleaned_data.get('content', '').strip() if form.cleaned_data['contentType'] in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN, Entry.ContentType.HYBRID] else ""
             )
 
-            if entry: push_entry_to_followers(entry)
+            if 'image' in request.FILES:
+                content_type, encoded, error = encode_uploaded_image(request.FILES['image'])
+                if error:
+                    form.add_error(None, error)
+                    return render(request, 'distribution/create_entry.html', {'form': form})
+                entry.image_base64 = encoded
+                entry.image_content_type = content_type
 
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
+                entry.image_base64 = None
+                entry.image_content_type = None
+
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                entry.content = ""
+
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not entry.content:
+                form.add_error(None, "You must provide some text for this content type.")
+                return render(request, 'distribution/create_entry.html', {'form': form})
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG] and not entry.image_base64:
+                form.add_error(None, "You must upload an image for this content type.")
+                return render(request, 'distribution/create_entry.html', {'form': form})
+            if entry.contentType == Entry.ContentType.HYBRID and not entry.content and not entry.image_base64:
+                form.add_error(None, "You must provide text or an image for a hybrid post.")
+                return render(request, 'distribution/create_entry.html', {'form': form})
+
+            entry.save()
+            push_entry_to_followers(entry)
             return redirect("distribution:stream")
     else:
         form = EntryForm()
 
-    hosted_images = HostedImage.objects.order_by("-published")
-
-    return render(request, 'distribution/create_entry.html', {
-        'form': form,
-        'hosted_images': hosted_images,
-    })
+    return render(request, 'distribution/create_entry.html', {'form': form})
 
 def entry_detail_view(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -181,84 +161,58 @@ def edit_entry_view(request, author_serial, entry_serial):
     current_author = get_object_or_404(Author, user=request.user)
     entry = get_object_or_404(Entry, serial=entry_serial)
 
-    if entry.author != current_author:
+    if entry.author != current_author or entry.visibility == Entry.Visibility.DELETED:
         return HttpResponseForbidden("Not allowed")
-    if entry.visibility == Entry.Visibility.DELETED:
-        return HttpResponseForbidden("Cannot edit a deleted entry")
-    
-    hosted_images = HostedImage.objects.order_by("-published")
 
     if request.method == "POST":
         form = EntryForm(request.POST, request.FILES)
         if form.is_valid():
-            ctype = form.cleaned_data["contentType"]
+            entry.title = form.cleaned_data['title']
+            entry.description = form.cleaned_data['description']
+            entry.visibility = form.cleaned_data['visibility']
+            entry.contentType = form.cleaned_data['contentType']
+            entry.content = form.cleaned_data.get('content', '').strip() if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN, Entry.ContentType.HYBRID] else ""
 
-            # For pushing to audience
+            if 'image' in request.FILES:
+                content_type, encoded, error = encode_uploaded_image(request.FILES['image'])
+                if error:
+                    form.add_error(None, error)
+                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                entry.image_base64 = encoded
+                entry.image_content_type = content_type
+
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN]:
+                entry.image_base64 = None
+                entry.image_content_type = None
+
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+                entry.content = ""
+
+            if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN] and not entry.content:
+                form.add_error(None, "You must provide some text for this content type.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+            if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG] and not entry.image_base64:
+                form.add_error(None, "You must upload an image for this content type.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+            if entry.contentType == Entry.ContentType.HYBRID and not entry.content and not entry.image_base64:
+                form.add_error(None, "You must provide text or an image for a hybrid post.")
+                return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+
             prev_visibility = entry.visibility
-
-            entry.title = form.cleaned_data["title"]
-            entry.description = form.cleaned_data["description"]
-            entry.visibility = form.cleaned_data["visibility"]
-            entry.contentType = ctype
-
-            # An Image
-            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-                image = form.cleaned_data.get("image")
-
-                # If they uploaded a new image, replace it
-                if image:
-                    if image.size > 2 * 1024 * 1024:
-                        form.add_error("image", "Image too large (max 2MB).")
-                        return render(request, "distribution/edit_entry.html", {
-                            "form": form,
-                            "entry": entry,
-                            "hosted_images": hosted_images,
-                            })
-
-                    raw_bytes = image.read()
-                    entry.content = base64.b64encode(raw_bytes).decode("utf-8")
-                # If they didn't upload a new one,
-                # just keep the existing base64 content (do nothing)
-            
-            #Just text
-            else:
-                content = (form.cleaned_data.get("content") or "").strip()
-                if not content:
-                    form.add_error("content", "Content is required for non-image posts.")
-                    return render(request, "distribution/edit_entry.html", {
-                        "form": form,
-                        "entry": entry,
-                        "hosted_images": hosted_images,
-                        })
-                entry.content = content
-
             entry.save()
-
             push_entry_to_followers(entry, prev_visibility)
-
             return redirect("distribution:entry-detail", author_serial=entry.author.serial, entry_serial=entry.serial)
-
     else:
         initial = {
             "title": entry.title,
             "description": entry.description,
             "visibility": entry.visibility,
             "contentType": entry.contentType,
+            "content": entry.content if entry.contentType in [Entry.ContentType.PLAIN, Entry.ContentType.MARKDOWN, Entry.ContentType.HYBRID] else "",
         }
-        # For image posts, don't prefill the textarea with base64
-        if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
-            initial["content"] = ""
-        else:
-            initial["content"] = entry.content
-
         form = EntryForm(initial=initial)
 
-    return render(request, "distribution/edit_entry.html", {
-        "form": form,
-        "entry": entry,
-        "hosted_images": hosted_images,
-        })
-
+    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
 
 @login_required(login_url="/login/")
 def delete_entry_view(request, author_serial, entry_serial):

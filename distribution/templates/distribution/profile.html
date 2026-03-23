@@ -130,39 +130,19 @@
             <p style="font-style: italic; color: var(--gray-400); font-size: 0.8rem; margin: 0 0 var(--space-3);">{{ entry.description }}</p>
         {% endif %}
 
-    <section>
-        <h3>Public Entries</h3>
+        <div class="entry-content">
+            {% if entry.content %}
+            <div class="{% if entry.contentType == 'text/markdown' %}markdown-body{% endif %}" style="margin-bottom: 12px;">
+                {{ entry.rendered_content|default:entry.content|safe }}
+            </div>
+            {% endif %}
+
+            {% if entry.image_data_url %}
+            <img src="{{ entry.image_data_url }}" alt="{{ entry.title }}" 
+                style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; margin-top: 12px;" />
+            {% endif %}
+        </div>
         
-        <ul>
-            {% for entry in entries %}
-            <li class="notification profile-entry-card" style="margin-bottom: var(--space-4); cursor: pointer;" data-url="{% url 'distribution:entry-detail' entry.author.serial entry.serial %}">
-                
-                <h4 style="margin-top: 0; margin-bottom: var(--space-1);">{{ entry.title }}</h4>
-                <p class="timestamp" style="margin-top: 0;">{{ entry.published|date:"M d, Y, h:i a" }}</p>
-                
-                {% if entry.description %}
-                    <p style="font-style: italic; color: var(--text-muted);">{{ entry.description }}</p>
-                {% endif %}
-                
-                <div class="entry-content">
-                    {% if entry.content %}
-                    <div class="{% if entry.contentType == 'text/markdown' %}markdown-body{% endif %}" style="margin-bottom: 12px;">
-                        {{ entry.rendered_content|default:entry.content|safe }}
-                    </div>
-                    {% endif %}
-
-                    {% if entry.image %}
-                    <img src="{{ entry.image.url }}" alt="{{ entry.title }}" 
-                        style="max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; margin-top: 12px;" />
-                    {% endif %}
-                </div>
-                
-            </li>
-            {% empty %}
-            <li style="color: var(--text-muted);">This author hasn't made any public posts yet.</li>
-            {% endfor %}
-        </ul>
-
     </li>
     {% empty %}
     <li style="text-align: center; padding: var(--space-12) var(--space-4); color: var(--gray-400); font-weight: 500;">No public entries yet.</li>

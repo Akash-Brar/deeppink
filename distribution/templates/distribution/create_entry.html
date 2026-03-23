@@ -114,10 +114,8 @@
       const selected = contentTypeField.value.toLowerCase();
 
       if (
-        selected === "image/jpeg" ||
-        selected === "image/png" ||
-        selected === "text+image" ||
-        selected.includes("png")
+        selected.startsWith("image/") ||
+        selected === "text+image"
       ) {
         imageGroup.style.display = "block";
       } else {
