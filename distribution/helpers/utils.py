@@ -38,15 +38,24 @@ def send(host, target_url, payload, method:Methods=Methods.GET):
         # We are going to need to send out authorization along with the information
         remote = RemoteNode.objects.get(host=host)
 
-        response = method(
-            url=target_url.rstrip('/')+'/',
-            json=payload,
-            auth=(remote.username, remote.password),
-            timeout=5
-        )
+        if method == Methods.GET:
+            response = method(
+                url=target_url,
+                auth=(remote.username, remote.password),
+                timeout=5
+            )
+        else:
+            response = method(
+                url=target_url.rstrip('/')+'/',
+                json=payload,
+                auth=(remote.username, remote.password),
+                timeout=5
+            )
 
         response.raise_for_status()
 
+        if method==Methods.GET:
+            return response
         return True
 
     except RequestException as e:

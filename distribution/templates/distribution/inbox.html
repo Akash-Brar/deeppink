@@ -6,7 +6,7 @@
     document.querySelectorAll(".api-btn").forEach((button) => {
     button.addEventListener("click", function () {
       const foreign_id = encodeURIComponent(this.dataset.id);
-      const author_serial = this.dataset.serial;
+      const author_serial = document.body.dataset.serial;
       const action = this.dataset.action;
       const token = document.body.dataset.csrf_token;
       const notifCard = this.closest('li');

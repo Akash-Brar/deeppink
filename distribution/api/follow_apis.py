@@ -80,7 +80,13 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method=='GET':
-        if foreign_author in author.followers.all():
+        if foreign_author.remote:
+            target_url = f"{foreign_author.id.rstrip('/')}/followers/{author.id}"
+            response = send(foreign_author.host, target_url)
+            if not response:
+                return Response({"error": "Remote node unavailable"}, status=404)
+            return Response(status=200)
+        elif foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
             return Response(data=foreign_serializer.data, status=200)
         else:
@@ -175,7 +181,13 @@ def following_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
 
     if request.method == 'GET':
-        if foreign_author in author.following.all():
+        if foreign_author.remote:
+            target_url = f"{foreign_author.id.rstrip('/')}/followers/{author.id.rstrip('/')}"
+            response = send(foreign_author.host, target_url, method=Methods.GET)
+            if not response:
+                return Response({"error": "Remote node unavailable"}, status=404)
+            return Response(status=200)
+        elif foreign_author in author.following.all():
             return Response(AuthorSerializer(foreign_author).data, status=200)
         else:
             return Response({'error': 'Not following'}, status=404)
