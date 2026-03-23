@@ -21,7 +21,7 @@
         <div style="display: flex; align-items: center; gap: var(--space-3);">
           <div style="width: 30px; height: 30px; border-radius: 50%; background: var(--pink-muted); border: 1.5px solid var(--pink-border); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; color: var(--pink); flex-shrink: 0; overflow: hidden;">
             {% if entry.author.profileImage %}
-              <img src="{{ entry.author.profileImage.url }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;"/>
+              <img src="{{ entry.author.profile_image_data_url}}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;"/>
             {% else %}
               {{ entry.author.displayName|slice:":1"|upper }}
             {% endif %}

@@ -175,7 +175,7 @@ def inbox_api(request, recipient_serial):
         # Send the post to remote if they are a remote user
         if recipient.remote:
             target_url = f"{recipient.id.rstrip('/')}/inbox"
-            succ_sent = send(recipient.host, target_url, serialize(content))
+            succ_sent = send(recipient.host, target_url, serialize(content), Methods.POST)
             if not succ_sent: print("Message not successfully sent.")
             return Response(serialize(content), status=201)
 

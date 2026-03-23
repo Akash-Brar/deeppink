@@ -39,7 +39,7 @@ def send(host, target_url, payload, method:Methods=Methods.GET):
         remote = RemoteNode.objects.get(host=host)
 
         response = method(
-            url=target_url,
+            url=target_url.rstrip('/')+'/',
             json=payload,
             auth=(remote.username, remote.password),
             timeout=5
@@ -84,9 +84,9 @@ def get_authors(request, item_count:int, query:str='') -> Author:
     unique_authors_dict = {author['id']: author for author in combined_authors}
 
     for author in unique_authors_dict.values():
-        raw_id = author.get('id', '')
-        display_name = author.get('displayName', '')
-        host = author.get('host', '')
+        raw_id = author.get('id', '').strip()
+        display_name = author.get('displayName', '').strip()
+        host = author.get('host', '').strip()
 
         # Skip authors that are missing required fields
         if not raw_id or not display_name or not host:
@@ -124,11 +124,11 @@ def get_author(request, fqid:str=None, author=None, remote=True):
     if author_local:
         return author_local
 
-    # Not local — try to create from provided dict data
+    # Not local try to create from provided dict data
     if author:
         a_serializer = AuthorSerializer(data=author)
         if a_serializer.is_valid():
-            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
+            return a_serializer.save(host=author['host'], web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
         return None
 
     # If no dict data provided try to fetch from their node using the FQID
@@ -240,7 +240,7 @@ def previous_remote_entry_targets(entry: Entry, prev_status: Entry.Visibility = 
 
 
 def send_entry_to_remote_target(entry: Entry, recipient_id: str, recipient_host: str):
-    success = send(recipient_host, _inbox_url_for_author_id(recipient_id), serialize(entry))
+    success = send(recipient_host, _inbox_url_for_author_id(recipient_id), serialize(entry), Methods.POST)
     if success:
         record_entry_delivery_target(entry, recipient_id, recipient_host)
     return success
