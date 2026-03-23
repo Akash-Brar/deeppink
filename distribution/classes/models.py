@@ -26,7 +26,7 @@ class Author(models.Model):
     github = models.URLField(blank=True, null=True)
     profileImage = models.TextField(blank=True, null=True)
     profileImageContentType = models.CharField(max_length=100, blank=True, null=True)
-    web = models.URLField(max_length=500, blank=True, null=True)
+    web = models.URLField(max_length=500, blank=False, null=False)
 
     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
     remote = models.BooleanField(null=False, default=False)
@@ -35,9 +35,12 @@ class Author(models.Model):
         if not self.id:
             clean_host = self.host.rstrip('/')
             self.id = f"{clean_host}/api/authors/{self.serial}"
-            
-            if not self.web:
-                self.web = f"{clean_host}/authors/{self.serial}"
+        
+        web_root = kwargs.pop('web_root', None)
+        web = kwargs.pop('web', None)   # Since we want a local profile, not their nodes profile
+        if not web_root: raise ValidationError(
+                        "Author creation failed: You must explicitly provide 'web_root' with the current FQ root.")
+        self.web = f"{web_root.rstrip('/')}/authors/{self.serial}"
                 
         super().save(*args, **kwargs)
 

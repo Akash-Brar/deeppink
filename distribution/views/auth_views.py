@@ -51,7 +51,8 @@ def signup_view(request):
                 user=user,
                 displayName=display_name,
                 github=github_url,
-                host=current_host
+                host=current_host,
+                web_root=request.build_absolute_uri('/')
             )
             
             return redirect('distribution:pending_approval')

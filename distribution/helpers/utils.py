@@ -57,7 +57,7 @@ def send(host, target_url, payload, method:Methods=Methods.GET):
         return False
     
 
-def get_authors(item_count:int, query:str='') -> Author:
+def get_authors(request, item_count:int, query:str='') -> Author:
     # Gets local authors that fit the query and randomly grabs some remote authors to introduce new authors to our node
     # Use a thread pool so that each one only takes max 1 second, so that we don't delay the response to the user
 
@@ -80,79 +80,80 @@ def get_authors(item_count:int, query:str='') -> Author:
         for r in results:
             combined_authors.extend(r)
 
-    # De-duplicate
+    # De-duplicate by FQID
     unique_authors_dict = {author['id']: author for author in combined_authors}
-    local_authors = Author.objects.all()
-    final_results = []
-    author_objects = []
+
     for author in unique_authors_dict.values():
-        
-        # Use serializer to check if the data is valid
-        serializer = AuthorSerializer(data=author)
-        
-        if serializer.is_valid():
-            # Take out the validated data because we need to update or create, and serializers throw on existing items
-            v_data = serializer.validated_data
-            
-            # Make the object but don't save it yet
-            a_obj = Author(
-                id=v_data.get('id', author.get('id')), # Fallback to original ID if read-only ignores it
-                displayName=v_data.get('displayName', ''),
-                host=v_data.get('host', ''),
-                github=v_data.get('github'),
-                profileImage=v_data.get('profileImage'),
-                web=v_data.get('web'),
-                remote=True  
-            )
-            
-            author_objects.append(a_obj)
-            final_results.append(author)    # Since the items are already in serialized form, we leave em
+        raw_id = author.get('id', '')
+        display_name = author.get('displayName', '')
+        host = author.get('host', '')
 
-    remote_authors = []
-    # Don't update host or web since those can't change
-    if author_objects:
-        remote_authors = Author.objects.bulk_create(
-            author_objects,
-            ignore_conflicts=True
-        )
+        # Skip authors that are missing required fields
+        if not raw_id or not display_name or not host:
+            continue
 
-    # Combine the results
-    final_results = list(local_authors) + remote_authors
+        get_author(request, fqid=raw_id, author=author)
+
+    # Now all known authors (local + newly upserted remote) are in the DB
+    all_authors = Author.objects.all()
 
     # Sorts based on how similar it is to the query
-    final_results.sort(
-        key=lambda author: fuzz.partial_ratio(query, author.displayName),  # In case of Nones
+    scored = sorted(
+        all_authors,
+        key=lambda a: fuzz.partial_ratio(query.lower(), a.displayName.lower()),
         reverse=True
     )
 
-    return final_results[:item_count]
+    return scored[:item_count]
     
 
-def get_author(fqid:str, host:str=""):
+def get_author(request, fqid:str=None, author=None, remote=True):
     # Gets an author either locally or fetches from their node
     # Creates a local object for the author if they don't exist locally
-    # Returns None if we got no response
+    # Returns the Author model instance, or None if we got no response
 
-    author_local = Author.objects.filter(id=fqid, host__contains=host).first()
+    # If we got dict data, get the FQID from it
+    if author and not fqid:
+        fqid = author.get('id')
 
-    if not author_local:
-
-        remote_node = RemoteNode.objects.filter(host__istartswith="")
-
-        # Since authors profiles are always public
-        response = requests.get(url=fqid, timeout=3)
-
-        if response.status_code == 200:
-            data = response.json()
-            serializer = AuthorSerializer(data=data)
-            if serializer.is_valid():
-                serializer.save(remote=True)
-                return serializer.data
-        
-        # Either we failed to get anything from the server or the returned author information wasn't valid
+    if not fqid:
         return None
 
-    return serialize(author_local)
+    # Check if we already know this author locally
+    author_local = Author.objects.filter(id=fqid).first()
+    if author_local:
+        return author_local
+
+    # Not local — try to create from provided dict data
+    if author:
+        a_serializer = AuthorSerializer(data=author)
+        if a_serializer.is_valid():
+            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=remote)
+        return None
+
+    # If no dict data provided try to fetch from their node using the FQID
+    split_fqid = fqid.split('/')
+    if len(split_fqid) < 3:
+        return None
+
+    host_domain = f"{split_fqid[0]}//{split_fqid[2]}"
+    remote_node = RemoteNode.objects.filter(host__istartswith=host_domain).first()
+
+    if not remote_node:
+        return None
+
+    try:
+        response = requests.get(url=fqid, auth=(remote_node.username, remote_node.password), timeout=3)
+    except Exception:
+        return None
+
+    if response.status_code == 200:
+        data = response.json()
+        a_serializer = AuthorSerializer(data=data)
+        if a_serializer.is_valid():
+            return a_serializer.save(web_root=request.build_absolute_uri('/'), remote=True)
+
+    return None
 
 
 

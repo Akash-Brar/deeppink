@@ -87,18 +87,9 @@ def inbox_api(request, recipient_serial):
             except MissingFieldError as e:
                 return Response({'error': str(e)}, status=400)
 
-            actor, _ = Author.objects.update_or_create(
-                id=actor_data['id'],
-                defaults={
-                    'displayName': actor_data.get('displayName', ''),
-                    'host': actor_data.get('host', ''),
-                    'github': actor_data.get('github'),
-                    'profileImage': actor_data.get('profileImage'),
-                    'web': actor_data.get('web')
-                },
-                create_defaults={
-                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                }
+            actor = get_author(request,
+                fqid=actor_data['id'],
+                author=actor_data
             )
             content_serializer = FollowRequestSerializer(data=data)
             if content_serializer.is_valid():
@@ -115,18 +106,9 @@ def inbox_api(request, recipient_serial):
             except MissingFieldError as e:
                 return Response({'error': str(e)}, status=400)
 
-            author, _ = Author.objects.update_or_create(
-                id=author_data['id'],
-                defaults={
-                    'displayName': author_data.get('displayName', ''),
-                    'host': author_data.get('host', ''),
-                    'github': author_data.get('github'),
-                    'profileImage': author_data.get('profileImage'),
-                    'web': author_data.get('web')
-                },
-                create_defaults={
-                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                }
+            author = get_author(request,
+                fqid=author_data['id'],
+                author=author_data
             )
 
             existing_like = Like.objects.filter(id=like_id).first()
@@ -148,18 +130,9 @@ def inbox_api(request, recipient_serial):
             except MissingFieldError as e:
                 return Response({'error': str(e)}, status=400)
 
-            author, _ = Author.objects.update_or_create(
-                id=author_data['id'],
-                defaults={
-                    'displayName': author_data.get('displayName', ''),
-                    'host': author_data.get('host', ''),
-                    'github': author_data.get('github'),
-                    'profileImage': author_data.get('profileImage'),
-                    'web': author_data.get('web')
-                },
-                create_defaults={
-                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                }
+            author = get_author(request,
+                fqid=author_data['id'],
+                author=author_data
             )
             
             existing_entry = Entry.objects.filter(id=entry_id).first()
@@ -182,18 +155,9 @@ def inbox_api(request, recipient_serial):
             except MissingFieldError as e:
                 return Response({'error': str(e)}, status=400)
 
-            author, _ = Author.objects.update_or_create(
-                id=author_data['id'],
-                defaults={
-                    'displayName': author_data.get('displayName', ''),
-                    'host': author_data.get('host', ''),
-                    'github': author_data.get('github'),
-                    'profileImage': author_data.get('profileImage'),
-                    'web': author_data.get('web')
-                },
-                create_defaults={
-                    'remote': True  # If a user is created here then they are remote but don't wanna update all users to remote just in case
-                }
+            author = get_author(request,
+                fqid=author_data['id'],
+                author=author_data
             )
 
             existing_comment = Comment.objects.filter(id=comment_id).first()
