@@ -40,6 +40,9 @@
       </div>
       
       <h3 class="entry-title" style="cursor: pointer; width:fit-content;">{{ entry.title }}</h3>
+      {% if entry.description %}
+          <p style="font-style: italic; color: var(--gray-400); font-size: 0.8rem; margin: 0 0 var(--space-3);">{{ entry.description }}</p>
+      {% endif %}
 
       <div class="entry-content">
         {% if entry.content %}
