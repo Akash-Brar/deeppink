@@ -33,7 +33,7 @@ class Methods:
     GET = requests.get
     
 
-def send(host, target_url, payload, method:Methods=Methods.GET):
+def send(host, target_url, payload=None, method:Methods=Methods.GET):
     try:
         # We are going to need to send out authorization along with the information
         remote = RemoteNode.objects.get(host=host)
