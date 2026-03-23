@@ -33,8 +33,6 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.JPEG,]
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_author_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     data = serialize(author)
@@ -44,8 +42,6 @@ def fqid_author_api(request, author_fqid):
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="List all authors on this node.")
 @extend_schema(methods=['POST'], request=AuthorSerializer, responses={201: AuthorSerializer}, description="Create a new author profile.")
 @api_view(['GET', 'POST'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def author_list_api(request):
     """List all authors or create a new author"""
     if request.method == 'GET':
@@ -71,7 +67,7 @@ def author_list_api(request):
     elif request.method == 'POST':
         serializer = AuthorSerializer(data=request.data, partial=True)
         if serializer.is_valid():
-            serializer.save(host=f"{request.scheme}://{request.get_host()}/")
+            serializer.save(host=f"{request.scheme}://{request.get_host()}/", web_root=request.build_absolute_uri('/'))
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
 
@@ -81,8 +77,6 @@ def author_list_api(request):
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete an author.")
 @api_view(['GET', 'PUT', 'DELETE'])
 @parser_classes([MultiPartParser, FormParser])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def author_detail_api(request, serial):
     """Retrieve, update or delete an author"""
     author = get_object_or_404(Author, serial=serial)
@@ -106,16 +100,16 @@ def author_detail_api(request, serial):
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
-        serializer.save()
+        serializer.save(web_root=request.build_absolute_uri('/'))
 
         if "profileImage" in request.FILES:
-            content_type, encoded, error = _encode_profile_image(request.FILES["profileImage"])
+            content_type, encoded, error = encode_uploaded_image(request.FILES["profileImage"])
             if error:
                 return Response({"profileImage": [error]}, status=400)
 
             author.profileImage = encoded
             author.profileImageContentType = content_type
-            author.save(update_fields=["profileImage", "profileImageContentType"])
+            author.save(web_root=request.build_absolute_uri('/'), update_fields=["profileImage", "profileImageContentType"])
 
         return Response(AuthorSerializer(author, context={"request": request}).data)
     

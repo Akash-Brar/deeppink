@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -33,8 +33,6 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.JPEG,]
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_entry_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
@@ -47,8 +45,6 @@ def fqid_entry_api(request, entry_fqid):
     return Response(data, status=200)
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def single_entry_comment_api(request, author_serial, entry_serial, comment_fqid):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
@@ -73,8 +69,6 @@ def single_entry_comment_api(request, author_serial, entry_serial, comment_fqid)
     description="Return the raw binary image content for an image entry.",
 )
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_image_api(request, author_serial, entry_serial):
     """
     Returns the raw binary image for entries.
@@ -101,8 +95,6 @@ def entry_image_api(request, author_serial, entry_serial):
 @extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get the recent entries paginated for the provided author.")
 @extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry for the author.")
 @api_view(["POST", "GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def create_entry(request,author_serial):
     """
     POST: Create a new entry for the author
@@ -190,8 +182,6 @@ def create_entry(request,author_serial):
 @extend_schema(methods=['PUT'], request=EntrySerializer, responses=EntrySerializer, description="Update a specific author's entry.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific author's entry.")
 @api_view(["GET", "PUT", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_detail_crud(request, author_serial, entry_serial):
     """
     GET: Retrieve an Entry
@@ -274,8 +264,6 @@ def entry_detail_crud(request, author_serial, entry_serial):
 
 @extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get a list of all entries by a specific author.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def my_entries_api(request, author_serial):
     """
     Get: Retrieve all available non-deleted Entries belonging to the author
@@ -305,8 +293,6 @@ def my_entries_api(request, author_serial):
 @extend_schema(methods=['GET'], responses=EntrySerializer(many=True), description="Get a list of public entries (paginated).")
 @extend_schema(methods=['POST'], request=EntrySerializer, responses={201: EntrySerializer}, description="Create a new entry.")
 @api_view(['GET', 'POST'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_list_api(request):
     """List all entries or create a new entry"""
     if request.method == 'GET':
@@ -362,8 +348,6 @@ def entry_list_api(request):
 @extend_schema(methods=['PUT'], request=EntrySerializer, responses=EntrySerializer, description="Update an existing entry.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete an entry.")
 @api_view(['GET', 'PUT', 'DELETE'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_detail_api(request, serial):
     """Retrieve, update or delete an entry"""
     entry = get_object_or_404(Entry, serial=serial)
@@ -410,8 +394,6 @@ def entry_detail_api(request, serial):
 
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_entry_image_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:

@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -35,8 +35,6 @@ ALLOWED_CONTENT_TYPES = [
 
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_entry_likes_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
@@ -64,8 +62,6 @@ def fqid_entry_likes_api(request, entry_fqid):
     }, status=200)
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_author_liked_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     qs = Like.objects.filter(author=author).order_by('-published')
@@ -90,8 +86,6 @@ def fqid_author_liked_api(request, author_fqid):
     })
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_liked_api(request, like_fqid):
     like = get_object_or_404(Like, id=like_fqid)
     
@@ -120,8 +114,6 @@ def fqid_liked_api(request, like_fqid):
 
 @extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes for a specific entry.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_likes_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
@@ -163,8 +155,6 @@ def entry_likes_api(request, author_serial, entry_serial):
 
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a post. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_like_check_api(request, author_serial, entry_serial, actor_serial):
     author = request.user.author
     entry = get_object_or_404(Entry, serial=entry_serial)

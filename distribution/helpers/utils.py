@@ -313,15 +313,19 @@ def can_view_entry(user, entry):
         return True
     if user.is_authenticated and user.is_staff:
         return True
+    if entry.visibility == Entry.Visibility.DELETED:
+        return None
     if entry.visibility == Entry.Visibility.PUBLIC:
         return True
     if entry.visibility == Entry.Visibility.UNLISTED:
         return True
+    # At this point we need to check authorization
+    if not user.is_authenticated or not hasattr(user, "author"):
+        return False
     if entry.visibility == Entry.Visibility.FRIENDS:
-        if not user.is_authenticated or not hasattr(user, "author"):
-            return False
         return user.author == entry.author or friends(entry.author, user.author)
-    return False  # DELETED
+    # If we somehow slip throgh we assume false
+    return False
 
 def like_target(like):
     entry = Entry.objects.filter(id=like.object_url).first()

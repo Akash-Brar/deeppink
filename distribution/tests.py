@@ -34,12 +34,14 @@ class BaseAPITest(APITestCase):
             host="http://testserver/",
             displayName="Author One",
             github="https://github.com/author1",
+            web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
             user=self.user2,
             host="http://testserver/",
             displayName="Author Two",
             github="https://github.com/author2",
+            web_root="http://testserver/"
         )
 
         # One public entry by author1 
@@ -195,7 +197,7 @@ class BaseAPITest(APITestCase):
             kwargs={"author_serial": self.author1.serial},
         )
         res = self.client.post(url, data={"comment": "yo", "object_url": self.entry1.id}, format="json")
-        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.status_code, 403)
 
     def test_entry_comments_post_authenticated_creates(self):
         self.client.login(username="u2", password="pass12345")
@@ -218,22 +220,26 @@ class StreamTests(APITestCase):
         self.author1 = Author.objects.create(
             user=self.user1,
             host="http://testserver/",
-            displayName="Stream Author One",           
+            displayName="Stream Author One",    
+            web_root="http://testserver/"       
         )
         self.author2 = Author.objects.create(
             user=self.user2,
             host="http://testserver/",
             displayName="Stream Author Two",
+            web_root="http://testserver/"
         )
         self.author3 = Author.objects.create(
             user=self.user3,
             host="http://testserver/",
             displayName="Stream Author Three",
+            web_root="http://testserver/"
         )
         self.author4 = Author.objects.create(
             user=self.user4,
             host="http://testserver/",
             displayName="Stream Author Four",
+            web_root="http://testserver/"
         )
 
         # author2 follows author1
@@ -451,6 +457,7 @@ class EntryShareLinkHTMLTests(TestCase):
             host="http://testserver/",
             displayName="Author One",
             github="https://github.com/author1",
+            web_root="http://testserver/"
 
         )
         self.author2 = Author.objects.create(
@@ -458,6 +465,7 @@ class EntryShareLinkHTMLTests(TestCase):
             host="http://testserver/",
             displayName="Author Two",
             github="https://github.com/author2",
+            web_root="http://testserver/"
         )
 
         self.entry_public = Entry.objects.create(
@@ -533,12 +541,14 @@ class EntryShareLinkAPITests(APITestCase):
             host="http://testserver/",
             displayName="Author One",
             github="https://github.com/author1",
+            web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
             user=self.user2,
             host="http://testserver/",
             displayName="Author Two",
             github="https://github.com/author2",
+            web_root="http://testserver/"
         )
 
         self.entry_public = Entry.objects.create(
@@ -651,6 +661,7 @@ class HostedImageAPITests(APITestCase):
             user=self.user,
             host="http://testserver/",
             displayName="Admin",
+            web_root="http://testserver/"
         )
 
     def test_admin_can_upload_image(self):
@@ -688,7 +699,7 @@ class HostedImageAPITests(APITestCase):
 
     def test_non_admin_forbidden(self):
         u2 = User.objects.create_user(username="u2", password="pass")
-        Author.objects.create(user=u2, host="http://testserver/", displayName="u2")
+        Author.objects.create(user=u2, host="http://testserver/", displayName="u2", web_root="http://testserver/")
 
         self.client.login(username="u2", password="pass")
         img = SimpleUploadedFile("test.png", b"notreallypng", content_type="image/png")
@@ -713,7 +724,7 @@ class HostedImageAPITests(APITestCase):
 
     def test_non_admin_cannot_delete_hosted_image(self):
         u2 = User.objects.create_user(username="u2", password="pass")
-        Author.objects.create(user=u2, host="http://testserver/", displayName="u2")
+        Author.objects.create(user=u2, host="http://testserver/", displayName="u2", web_root="http://testserver/")
 
         img_buf = make_test_image_file(fmt="PNG")
         raw = img_buf.read()
@@ -748,6 +759,7 @@ class AuthorProfileEditAPITests(APITestCase):
             displayName="Author One",
             github="https://github.com/author1",
             description="Old description",
+            web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
             user=self.user2,
@@ -755,6 +767,7 @@ class AuthorProfileEditAPITests(APITestCase):
             displayName="Author Two",
             github="https://github.com/author2",
             description="Other description",
+            web_root="http://testserver/"
         )
 
     # ------------------------------------------------------------
@@ -842,12 +855,14 @@ class AuthorScopedEntryCRUDTests(APITestCase):
             host="http://testserver/",
             displayName="Author One",
             github="https://github.com/author1",
+            web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
             user=self.user2,
             host="http://testserver/",
             displayName="Author Two",
             github="https://github.com/author2",
+            web_root="http://testserver/"
         )
 
         self.entry_public = Entry.objects.create(
@@ -1084,12 +1099,14 @@ class InboxAPITest(APITestCase):
             host="http://127.0.0.1:8000/",
             displayName="Author One",
             github="https://github.com/author1",
+            web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
             user=self.user2,
             host="http://127.0.0.1:8000/",
             displayName="Author Two",
             github="https://github.com/author2",
+            web_root="http://testserver/"
         )
 
         self.entry_public = Entry.objects.create(
@@ -1515,10 +1532,10 @@ class MissingAPIEndpointTests(APITestCase):
         self.user2 = User.objects.create_user(username="missing_u2", password="password123")
 
         self.author1 = Author.objects.create(
-            user=self.user1, host="http://testserver/", displayName="Missing Author 1"
+            user=self.user1, host="http://testserver/", displayName="Missing Author 1", web_root="http://testserver/"
         )
         self.author2 = Author.objects.create(
-            user=self.user2, host="http://testserver/", displayName="Missing Author 2"
+            user=self.user2, host="http://testserver/", displayName="Missing Author 2", web_root="http://testserver/"
         )
 
         # follow relations

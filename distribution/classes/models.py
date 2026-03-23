@@ -31,17 +31,26 @@ class Author(models.Model):
     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
     remote = models.BooleanField(null=False, default=False)
 
+    # override init so that we can grab web root before we crash if we are passing it in the creation
+    def __init__(self, *args, **kwargs):
+        self._web_root = kwargs.pop('web_root', None)
+        super().__init__(*args, **kwargs)
+
     def save(self, *args, **kwargs):
+        web_root = kwargs.pop('web_root', None) or self._web_root
+        kwargs.pop('web', None)  # we always build it so we don't need it
+
         if not self.id:
             clean_host = self.host.rstrip('/')
             self.id = f"{clean_host}/api/authors/{self.serial}"
-        
-        web_root = kwargs.pop('web_root', None)
-        web = kwargs.pop('web', None)   # Since we want a local profile, not their nodes profile
-        if not web_root: raise ValidationError(
-                        "Author creation failed: You must explicitly provide 'web_root' with the current FQ root.")
-        self.web = f"{web_root.rstrip('/')}/authors/{self.serial}"
-                
+
+        if not self.web:
+            # web_root is required on first creation
+            if not web_root:
+                raise ValidationError(
+                    "Author creation failed: You must explicitly provide 'web_root' with the current FQ root.")
+            self.web = f"{web_root.rstrip('/')}/authors/{self.serial}"
+
         super().save(*args, **kwargs)
 
     @property

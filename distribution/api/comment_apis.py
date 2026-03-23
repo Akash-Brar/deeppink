@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -33,8 +33,6 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.JPEG,]
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_entry_comments_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
     if entry.visibility == Entry.Visibility.DELETED:
@@ -63,8 +61,6 @@ def fqid_entry_comments_api(request, entry_fqid):
 
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_author_commented_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
     
@@ -102,8 +98,6 @@ def fqid_author_commented_api(request, author_fqid):
 
 
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def fqid_commented_api(request, comment_fqid):
     comment = get_object_or_404(Comment, id=comment_fqid)
     entry = comment.entry
@@ -141,8 +135,6 @@ def comment_list_api(request):
 
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a comment. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def comment_like_check_api(request, author_serial, entry_serial, comment_fqid, actor_serial):
     actor = request.user.author
     comment = get_object_or_404(Comment, id=unquote(comment_fqid))
@@ -157,8 +149,6 @@ def comment_like_check_api(request, author_serial, entry_serial, comment_fqid, a
 @extend_schema(methods=['PUT'], request=CommentSerializer, responses=CommentSerializer, description="Update a specific comment.")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific comment.")
 @api_view(['GET', 'PUT', 'DELETE'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def comment_detail_api(request, serial):
     """Retrieve, update or delete a comment"""
     comment = get_object_or_404(Comment, serial=serial)
@@ -187,8 +177,6 @@ def comment_detail_api(request, serial):
 
 @extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get a paginated list of comments for an entry.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def entry_comments_api(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
 
@@ -244,8 +232,6 @@ def entry_comments_api(request, author_serial, entry_serial):
 
 @extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get a list of likes for a specific comment.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
     author = get_object_or_404(Author, serial=author_serial)
     entry = get_object_or_404(Entry, author=author, serial=entry_serial)
@@ -301,8 +287,6 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
     description="Create a like for an entry or comment on behalf of this author.",
 )
 @api_view(["GET", 'POST'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def liked_list_api(request, author_serial):
     """
     GET: a list of likes by AUTHOR_SERIAL
@@ -373,8 +357,6 @@ def liked_list_api(request, author_serial):
 
 @extend_schema(methods=['GET'], responses=LikeSerializer, description="Get a specific like made by this author.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def liked_detail_api(request, author_serial, like_serial):
     author = get_object_or_404(Author, serial=author_serial)
     like = get_object_or_404(Like, author=author, serial=like_serial)
@@ -384,8 +366,6 @@ def liked_detail_api(request, author_serial, like_serial):
 @extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get a list of comments made by this author.")
 @extend_schema(methods=['POST'], request=CommentSerializer, responses={201: CommentSerializer}, description="Create a new comment locally.")
 @api_view(["GET", "POST"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def commented_list_api(request, author_serial):
     author = get_object_or_404(Author, serial=author_serial)
     
@@ -432,10 +412,9 @@ def commented_list_api(request, author_serial):
         }, status=200)    # Commented api should just list them paginated not all that extra info, that's for entry based comment API
 
     elif request.method == "POST":
-        if not request.user.is_authenticated:
-            return Response({"error": "Authentication required"}, status=401)
-            
-        commenter = request.user.author
+
+        if not request.user.is_authenticated or not hasattr(request.user, "author"):
+            return Response({'error': 'Must be logged in'}, status=403)
             
         comment_text = request.data.get("comment", "")
         content_type = request.data.get("contentType", "text/markdown")
@@ -453,7 +432,9 @@ def commented_list_api(request, author_serial):
         if not entry:
             return Response({"error": "Target entry not found"}, status=404)
         
-        if entry.visibility == Entry.Visibility.FRIENDS and not friends(commenter, entry.author): return Response(status=403)
+        if not can_view_entry(request.user, entry): return Response(status=403)
+            
+        commenter = request.user.author
             
         comment = Comment.objects.create(
             author=commenter,
@@ -482,11 +463,9 @@ def commented_list_api(request, author_serial):
 
 @extend_schema(methods=['GET'], responses=CommentSerializer, description="Get a specific comment made by this author.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def commented_detail_api(request, author_serial, comment_serial):
     author = get_object_or_404(Author, serial=author_serial)
     comment = get_object_or_404(Comment, author=author, serial=comment_serial)
-    if comment.entry.visibility == Entry.Visibility.FRIENDS and (not request.user.is_authenticated or not friends(comment.entry.author, request.user.author)):
+    if not can_view_entry(request.user, comment.entry):
             return Response(status=403)
     return Response(CommentSerializer(comment, context={"request": request}).data)

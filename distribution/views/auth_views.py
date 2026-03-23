@@ -47,13 +47,13 @@ def signup_view(request):
             github_url = form.cleaned_data.get('github')
             
             current_host = f"{request.scheme}://{request.get_host()}/"
-            Author.objects.create(
+            author = Author(
                 user=user,
                 displayName=display_name,
                 github=github_url,
-                host=current_host,
-                web_root=request.build_absolute_uri('/')
+                host=current_host
             )
+            author.save(web_root=request.build_absolute_uri('/'))
             
             return redirect('distribution:pending_approval')
             

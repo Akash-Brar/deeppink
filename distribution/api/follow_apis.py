@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -34,8 +34,6 @@ ALLOWED_CONTENT_TYPES = [
 
 @extend_schema(methods=['GET'], responses=AuthorProfileSerializer, description="Get a list of all followers for this author.")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def follower_list_api(request, author_serial):
     """
     GET: Get a list of all followers of this author
@@ -70,8 +68,6 @@ def follower_list_api(request, author_serial):
 @extend_schema(methods=['PUT'], request=None, responses={200: None}, description="Accept a foreign author as a follower.")
 @extend_schema(methods=['DELETE'], request=None, responses={200: None}, description="Remove a foreign author as a follower.")
 @api_view(["GET", "PUT", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def follow_response_api(request, author_serial, foreign_author_fqid):
     """
     GET: Check if the foreign author is a follower of the author
@@ -132,8 +128,6 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
 
 @extend_schema(methods=['GET'], responses=AuthorSerializer(many=True), description="Get a list of all the users this author follows.")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def following_list_api(request, author_serial):
     """
     GET: Get a list of all the users this user follows
@@ -170,8 +164,6 @@ def following_list_api(request, author_serial):
 @extend_schema(methods=['PUT'], request=None, responses={200: None, 201: None}, description="Generates a follow request to foreign_author.")
 @extend_schema(methods=['DELETE'], request=None, responses={204: None}, description="Unfollows foreign_author.")
 @api_view(["GET", "PUT", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def following_api(request, author_serial, foreign_author_fqid):
     """
     GET: Check if author_serial is following foreign_author
@@ -221,8 +213,6 @@ def following_api(request, author_serial, foreign_author_fqid):
 
 @extend_schema(methods=['GET'], responses=FollowRequestSerializer(many=True), description="Get a list of follow requests for this author.")
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def follow_request_list_api(request, author_serial):
     """
     GET: Used by AUTHOR_SERIAL to check who wants to follow them through the API
@@ -243,8 +233,6 @@ def follow_request_list_api(request, author_serial):
 
 @extend_schema(methods=['DELETE'], responses={204: None, 404: None}, description="Cancel an outgoing follow request that you sent to foreign_author.")
 @api_view(["DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
     """
     DELETE: Cancel an outgoing pending follow request that author sent to foreign_author.

@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -36,8 +36,6 @@ ALLOWED_CONTENT_TYPES = [
 @extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def hosted_image_list_api(request):
     """GET: List all hosted images
        POST: Upload a new image to the server (Admin only)"""
@@ -70,8 +68,6 @@ def hosted_image_list_api(request):
 @extend_schema(methods=['GET'], responses=HostedImageSerializer, description="Retrieve details of a specific hosted image (Admin only).")
 @extend_schema(methods=['DELETE'], responses={204: None}, description="Delete a specific hosted image (Admin only).")
 @api_view(["GET", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def hosted_image_detail_api(request, serial):
     """GET: Retrieve details of a hosted image
        DELETE: Delete a hosted image (Admin only)"""
@@ -96,8 +92,6 @@ def hosted_image_detail_api(request, serial):
     description="Serve the raw image bytes for a hosted image.",
 )
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def hosted_image_content_api(request, serial):
     """Serve the raw image content for a hosted image"""
     hosted = get_object_or_404(HostedImage, serial=serial)

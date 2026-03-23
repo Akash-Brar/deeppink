@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -35,8 +35,6 @@ ALLOWED_CONTENT_TYPES = [
 # for user search
 @extend_schema(methods=['GET'], responses=OpenApiTypes.OBJECT, description="Search for authors by displayName or github. Returns JSON for the Live Search dropdown.")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def search_users(request):
     """
     Search for authors by displayName or github

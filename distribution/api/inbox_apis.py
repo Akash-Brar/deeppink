@@ -40,8 +40,6 @@ ALLOWED_CONTENT_TYPES = [
 )
 @extend_schema(methods=['DELETE'], request=None, responses={204: None}, description="Clear the inbox.")
 @api_view(['POST', 'GET', 'DELETE'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def inbox_api(request, recipient_serial):
     """
     List all notifications of a recipient with GET or create a new Like/Follow/Comment/Entry notification and corresponding object.
@@ -210,8 +208,6 @@ def inbox_api(request, recipient_serial):
 
 @extend_schema(methods=['GET'], responses=NotificationSerializer, description="Get the details of a single notification.")
 @api_view(['GET'])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
 def inbox_detail_api(request, recipient_serial, notification_serial):
     """Get the details of a single notification."""
     if not request.user.is_authenticated:

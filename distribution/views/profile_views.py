@@ -89,7 +89,7 @@ def profile_edit_view(request, serial):
             author.profileImage = encoded
             author.profileImageContentType = content_type
 
-        author.save()
+        author.save(web_root=request.build_absolute_uri('/'))
         return redirect("distribution:profile", serial=serial)
     
     return redirect("distribution:profile", serial=serial)
