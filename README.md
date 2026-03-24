@@ -68,3 +68,7 @@ Apache License 2.0
 - https://docs.djangoproject.com/en/6.0/topics/auth/default/
 - https://medium.com/@aymanfekri/supercharge-your-django-app-with-uuids-b97eeb7cc5c6
 - https://drf-spectacular.readthedocs.io/en/latest/customization.html
+
+## Testing
+- Username: RanyTest
+- PW: testing$
