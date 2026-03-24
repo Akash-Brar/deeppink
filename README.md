@@ -70,5 +70,6 @@ Apache License 2.0
 - https://drf-spectacular.readthedocs.io/en/latest/customization.html
 
 ## Testing
+- https://w26-socialdistribution-ethan-893470ca888f.herokuapp.com/login/
 - Username: RanyTest
 - PW: testing$
