@@ -142,8 +142,7 @@ def following_list_api(request, author_serial):
         return Response({"error": "Authentication required"}, status=401)
 
     author = get_object_or_404(Author, serial=author_serial)
-    if request.user != author.user:
-        return Response({"error": "Permission denied"}, status=403)
+    
 
     following_authors = author.following.all()
     
