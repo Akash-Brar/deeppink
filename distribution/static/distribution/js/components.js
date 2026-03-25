@@ -620,8 +620,7 @@ class ConnectionsModal extends HTMLElement {
 
             users.forEach(user => {
                 const link = document.createElement("a");
-                const extractedSerial = user.serial || user.id.split('/').filter(Boolean).pop();
-                link.href = `/authors/${extractedSerial}/`; 
+                link.href = user.web;
                 link.style.cssText = "display: flex; align-items: center; gap: 12px; padding: 10px; text-decoration: none; color: var(--gray-900); border-bottom: 1px solid var(--gray-200); transition: background 0.2s; border-radius: 8px;";
                 link.onmouseover = () => link.style.background = "var(--gray-100)";
                 link.onmouseout = () => link.style.background = "transparent";
