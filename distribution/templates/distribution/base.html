@@ -36,6 +36,15 @@
             </script>
         {% endif %}
     </div>
+
+    <div class="spinner-overlay" id="spinner-overlay">
+      <div class="pulse-dots">
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+    </div>
+
     <nav class="navbar">
       <a href="{% url 'distribution:home' %}" class="brand">Social Distribution</a>
       <div class="navlink">
@@ -73,5 +82,28 @@
       const current = localStorage.getItem('theme') || 'light';
       document.getElementById('theme-toggle').textContent = current === 'dark' ? '☀️' : '🌙';
     </script>
+
+    <script>
+      const spinner = document.getElementById('spinner-overlay');
+
+      function showSpinner() { spinner.classList.add('active'); }
+      function hideSpinner() { spinner.classList.remove('active'); }
+
+      document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('form').forEach(form => {
+          form.addEventListener('submit', showSpinner);
+        });
+
+        document.querySelectorAll('button[data-action], .api-btn, .follow-button').forEach(btn => {
+          btn.addEventListener('click', showSpinner);
+        });
+
+        window.addEventListener('pageshow', hideSpinner);
+      });
+
+      window.showSpinner = showSpinner;
+      window.hideSpinner = hideSpinner;
+    </script>
+
   </body>
 </html>
