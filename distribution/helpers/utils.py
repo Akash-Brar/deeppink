@@ -35,8 +35,8 @@ class Methods:
 
 def send(host, target_url, payload=None, method:Methods=Methods.GET):
     try:
-        # We are going to need to send out authorization along with the information
-        remote = RemoteNode.objects.get(host=host.rstrip('api/'))
+        # We are going to need to send out authorization along with the information'
+        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('api'))
 
         if method == Methods.GET:
             response = method(

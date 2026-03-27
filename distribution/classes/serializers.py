@@ -7,6 +7,7 @@ class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     id = serializers.URLField(read_only=True)  # FQID
     profileImage = serializers.SerializerMethodField()
+    host = serializers.SerializerMethodField()
     
     class Meta:
         model = Author
@@ -24,6 +25,9 @@ class AuthorSerializer(serializers.ModelSerializer):
     
     def get_type(self, obj):
         return "author"
+    
+    def get_host(self, obj):
+        return f"{obj.host.rstrip('/')}/api/"
 
     def create(self, validated_data):
         # Pop custom kwargs that are for save(), not for Author.__init__()

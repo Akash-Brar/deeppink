@@ -20,7 +20,7 @@ class Author(models.Model):
     # And for author.followers.all() to represent all the authors related to this one, meaning they are followers
     following = models.ManyToManyField('self', related_name='followers', symmetrical=False, blank=True)
 
-    host = models.URLField(max_length=255)
+    host = models.URLField(max_length=255, blank=False, null=False)
     displayName = models.CharField(max_length=255)
     description = models.TextField(blank=True, default="")
     github = models.URLField(blank=True, null=True)
@@ -40,9 +40,14 @@ class Author(models.Model):
         web_root = kwargs.pop('web_root', None) or self._web_root
         kwargs.pop('web', None)  # we always build it so we don't need it
 
-        if not self.id:
+        # Make sure we don't include the "api/" at the end of host for internal use
+        if self.host:
             clean_host = self.host.rstrip('/')
-            self.id = f"{clean_host}/api/authors/{self.serial}"
+            clean_host.removesuffix('/api')
+            self.host = clean_host
+
+        if not self.id:
+            self.id = f"{self.host}/api/authors/{self.serial}"
 
         if not self.web:
             # web_root is required on first creation
@@ -260,6 +265,14 @@ class RemoteNode(models.Model):
 
     username = models.CharField(max_length=200, blank=False, null=False)
     password = models.CharField(max_length=200, blank=False, null=False)
+
+    def save(self, *args, **kwargs):
+        # Try our best to enforce the internal host representation without /api
+        if self.host:
+            clean_host = self.host.rstrip('/')
+            clean_host.removesuffix('/api')
+            self.host = clean_host
+        super().save(*args, **kwargs)
 
 class Message(models.Model):
     id = models.BigAutoField(primary_key=True)
