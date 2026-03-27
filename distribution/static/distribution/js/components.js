@@ -121,7 +121,7 @@ class FollowButton extends HTMLElement {
             } else {
                 const theyFollowUs = await checkIfTheyFollowUs();
                 const weFollowThem = await checkIfFollowing();
-                setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow Back') : (WeFollowThem ? 'Unfollow' : 'Follow'));
+                setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow Back') : (weFollowThem ? 'Unfollow' : 'Follow'));
                 const label = status || 'Follow';
                 this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' || status === 'Friends' ? ' btn-muted' : ''}">${label}</button>`;
                 const handler = {
