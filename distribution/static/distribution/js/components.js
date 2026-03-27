@@ -107,7 +107,7 @@ class FollowButton extends HTMLElement {
             }
         };
 
-        this.render = () => {
+        this.render = async () => {
             if (status === 'HANDLE') {
                 // The profile author person requested to follow us so we show the accept or deny buttons
                 this.innerHTML = `
@@ -119,6 +119,9 @@ class FollowButton extends HTMLElement {
                 this.querySelector('.accept-btn').addEventListener('click', onAccept);
                 this.querySelector('.deny-btn').addEventListener('click', onDeny);
             } else {
+                const theyFollowUs = await checkIfTheyFollowUs();
+                const weFollowThem = await checkIfFollowing();
+                setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow') : 'Follow Back');
                 const label = status || 'Follow';
                 this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' || status === 'Friends' ? ' btn-muted' : ''}">${label}</button>`;
                 const handler = {

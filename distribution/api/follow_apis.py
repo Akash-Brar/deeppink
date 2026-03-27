@@ -84,7 +84,7 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
             target_url = f"{foreign_author.id.rstrip('/')}/following/{author.id.rstrip('/')}"
             response = send(foreign_author.host, target_url)
             if not response:
-                return Response({"error": "Remote node unavailable"}, status=404)
+                return Response(status=404)
             return Response(status=200)
         elif foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
