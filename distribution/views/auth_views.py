@@ -46,7 +46,7 @@ def signup_view(request):
             display_name = form.cleaned_data.get('displayName')
             github_url = form.cleaned_data.get('github')
             
-            current_host = f"{request.scheme}://{request.get_host()}/"
+            current_host = f"{request.scheme}://{request.get_host()}/api/"
             author = Author(
                 user=user,
                 displayName=display_name,
