@@ -81,6 +81,12 @@ class FollowButton extends HTMLElement {
             return res.ok; // 200 = they follow us, 404 = they don't
         };
 
+        const updateStatus = async () => {
+            const theyFollowUs = await checkIfTheyFollowUs();
+            const weFollowThem = await checkIfFollowing();
+            setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow Back') : (weFollowThem ? 'Unfollow' : 'Follow'));
+        }
+
         const onAccept = async () => {
             const res = await fetch(`/api/authors/${author_serial}/followers/${encodeURIComponent(foreign_author_id)}`, {
                 method: 'PUT',
@@ -119,9 +125,6 @@ class FollowButton extends HTMLElement {
                 this.querySelector('.accept-btn').addEventListener('click', onAccept);
                 this.querySelector('.deny-btn').addEventListener('click', onDeny);
             } else {
-                const theyFollowUs = await checkIfTheyFollowUs();
-                const weFollowThem = await checkIfFollowing();
-                setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow Back') : (weFollowThem ? 'Unfollow' : 'Follow'));
                 const label = status || 'Follow';
                 this.innerHTML = `<button class="btn follow-button${status === 'Unfollow' || status === 'Unsend Request' || status === 'Friends' ? ' btn-muted' : ''}">${label}</button>`;
                 const handler = {
@@ -135,6 +138,8 @@ class FollowButton extends HTMLElement {
             }
         };
 
+        updateStatus()
+        
         this.render();
     }
 }
