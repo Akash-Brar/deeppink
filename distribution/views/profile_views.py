@@ -49,12 +49,17 @@ def profile_view(request, serial):
             entry.rendered_content = commonmark(entry.content)
         else:
             entry.rendered_content = entry.content
+    
+    follower_count = profile_author.followers.count()
+    following_count = profile_author.following.count()
 
     context = {
         "profile_author": profile_author,
         "entries": public_entries,
         "is_owner": is_owner,
         "status": status(request.user.author, profile_author) if request.user.is_authenticated else None,
+        "follower_count": follower_count,
+        "following_count": following_count,
     }
 
     return render(request, 'distribution/profile.html', context)

@@ -59,6 +59,20 @@
             {% if profile_author.github %}
                 <a href="{{ profile_author.github }}" target="_blank" class="btn" style="margin-top: var(--space-4); font-size: 0.8rem; padding: 0.4rem var(--space-3);">GitHub</a>
             {% endif %}
+
+            <div style="display: flex; gap: var(--space-6); align-items: center; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--gray-200);">
+                
+                <a href="#" id="followers-btn" style="text-decoration: none; text-align: left; color: var(--gray-900); transition: opacity 0.2s;" onmouseover="this.style.opacity='0.6'" onmouseout="this.style.opacity='1'">
+                    <span style="display: block; font-size: 1.35rem; font-weight: 800; line-height: 1;">{{ follower_count }}</span>
+                    <span style="font-size: 0.75rem; color: var(--gray-500); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Followers</span>
+                </a>
+
+                <a href="#" id="following-btn" style="text-decoration: none; text-align: left; color: var(--gray-900); transition: opacity 0.2s;" onmouseover="this.style.opacity='0.6'" onmouseout="this.style.opacity='1'">
+                    <span style="display: block; font-size: 1.35rem; font-weight: 800; line-height: 1;">{{ following_count }}</span>
+                    <span style="font-size: 0.75rem; color: var(--gray-500); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Following</span>
+                </a>
+
+            </div>
         </div>
     </div>
 
@@ -158,5 +172,12 @@
         });
     });
 </script>
+
+{% comment %} ==== Connections Modal (Followers/Following) ==== {% endcomment %}
+<connections-modal 
+    data-author_serial="{{ profile_author.serial }}" 
+    data-followers_btn="followers-btn" 
+    data-following_btn="following-btn">
+</connections-modal>
 
 {% endblock %}
