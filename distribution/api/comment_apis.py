@@ -138,8 +138,13 @@ def comment_list_api(request):
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a comment. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
 def comment_like_check_api(request, author_serial, entry_serial, comment_fqid, actor_serial):
-    actor = request.user.author
+    actor = Author.objects.filter(serial=actor_serial).first()
+    if not actor:
+        return Response(status=404)
     comment = get_object_or_404(Comment, id=unquote(comment_fqid))
+
+    if not can_view_entry(request.user, comment.entry):
+        return Response(status=404)
 
     doesLikeExist = Like.objects.filter(object_url=comment.id, author=actor).exists()
 

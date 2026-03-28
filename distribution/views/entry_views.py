@@ -39,7 +39,7 @@ def entry_detail_page(request, author_serial, entry_serial):
 
     # Apply visibility rules
     if not can_view_entry(request.user, entry):
-        return Http404("Entry not found.")
+        raise Http404("Entry not found.")
 
     rendered_content = entry.content
     if entry.contentType == "text/markdown":

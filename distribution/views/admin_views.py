@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.db.models import Q
 from django.contrib.contenttypes.models import ContentType
 import requests, base64
+from django.contrib.auth.models import User
 
 from drf_spectacular.utils import extend_schema, inline_serializer
 from drf_spectacular.types import OpenApiTypes
@@ -28,8 +29,11 @@ from ..helpers.utils import *
 @login_required(login_url='/login/')
 @user_passes_test(lambda u: u.is_staff)
 def admin_dash_view(request):
+    nodes = RemoteNode.objects.all().select_related('nodeUser')
+    orphan_users = User.objects.filter(author__isnull=True, remotenode__isnull=True, is_staff=False)
     return render(request, 'distribution/admin/admin_dash.html', {
-        'nodes': RemoteNode.objects.all(),
+        'nodes': nodes,
+        'orphan_users': orphan_users,
     })
 
 @login_required(login_url='/login/')
