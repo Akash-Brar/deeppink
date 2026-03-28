@@ -156,8 +156,14 @@ def entry_likes_api(request, author_serial, entry_serial):
 @extend_schema(methods=['GET'], responses={200:None, 204:None, 404:None}, description="Check if an author has already liked a post. 200=No, 204=Yes, 404=No Entry")
 @api_view(['GET'])
 def entry_like_check_api(request, author_serial, entry_serial, actor_serial):
-    author = request.user.author
+    author = Author.objects.filter(serial=actor_serial).first()
+    if not author:
+        return Response(status=404)
     entry = get_object_or_404(Entry, serial=entry_serial)
+
+    # make sure they can't check for entries they can't see
+    if not can_view_entry(request.user, entry):
+        return Response(status=404)
 
     doesLikeExist = Like.objects.filter(object_url=entry.id, author=author).exists()
 

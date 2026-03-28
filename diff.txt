@@ -1,857 +1,1243 @@
-diff --git a/distribution/api/__init__.py b/distribution/api/__init__.py
-index 6f7da4c..725e3d9 100644
---- a/distribution/api/__init__.py
-+++ b/distribution/api/__init__.py
-@@ -6,3 +6,4 @@ from .image_apis import *
- from .inbox_apis import *
- from .like_apis import *
- from .search_apis import *
-+from .admin_apis import *
-diff --git a/distribution/api/admin_apis.py b/distribution/api/admin_apis.py
-new file mode 100644
-index 0000000..0fa96ae
---- /dev/null
-+++ b/distribution/api/admin_apis.py
-@@ -0,0 +1,166 @@
-+from django.http import Http404, HttpResponseForbidden, HttpResponse
-+from django.shortcuts import render, redirect, get_object_or_404
-+from django.contrib.auth.decorators import login_required, user_passes_test
-+from django.contrib import messages
-+from django.db.models import Q
-+from django.contrib.contenttypes.models import ContentType
-+from django.contrib.auth.models import User
-+import requests, base64
-+
-+from drf_spectacular.utils import extend_schema, inline_serializer
-+from drf_spectacular.types import OpenApiTypes
-+
-+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
-+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
-+from rest_framework.response import Response
-+from rest_framework.parsers import MultiPartParser, FormParser
-+from rest_framework.permissions import IsAuthenticated
-+from rest_framework import serializers as drf_serializers
-+
-+from commonmark import commonmark
-+from urllib.parse import unquote
-+
-+from ..forms import AuthorRegistrationForm, EntryForm
-+from ..classes.models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
-+from ..classes.serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer, RemoteNodeSerializer
-+from ..external_api import sync_github_activity
-+from ..helpers.utils import *
-+from urllib.parse import unquote
-+
-+@extend_schema(methods=['GET'], responses=RemoteNodeSerializer(many=True), description="Gets a list of all the current known remote nodes with our username and password for them.")
-+@extend_schema(methods=['PUT'], request=inline_serializer(
-+    'RemoteNodeCreationForm',
-+    {
-+        'nodeName': drf_serializers.CharField(max_length=200),
-+        'host': drf_serializers.CharField(max_length=200),
-+        'username': drf_serializers.CharField(max_length=150),
-+        'password': drf_serializers.CharField(max_length=150),
-+        'confirm_password': drf_serializers.CharField(max_length=150),
-+    }
-+), description="Update an existing remote node, with host, username, and password.")
-+@extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node at the given host. This also deletes all associated users and authors.")
-+@api_view(['GET', 'PUT', 'DELETE'])
-+@user_passes_test(lambda u: u.is_staff)
-+@login_required(login_url='/login')
-+def remote_node_detail_api(request, nodeName):
-+    nodeName = unquote(nodeName)
-+    if request.method == 'GET':
-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
-+        return Response(serialize(node))
-+    elif request.method == 'PUT':
-+        if request.data['password'] != request.data['confirm_password']:
-+            return Response({'error': 'Passwords do not match'}, status=400)
-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
-+        if request.data['host']:
-+            node.host = request.data['host']
-+        if request.data['username']:
-+            node.username = request.data['username']
-+        if request.data['password']:
-+            node.password = request.data['password']
-+        node.save()
-+        return Response(serialize(node))
-+    elif request.method == 'DELETE':
-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
-+        node.delete()
-+        return Response(status=204) 
-+
-+@extend_schema(methods=['GET'], responses=RemoteNodeSerializer(many=True), description="Gets a list of all the current known remote nodes with our username and password for them.")
-+@extend_schema(methods=['POST'], request=inline_serializer(
-+    'RemoteNodeCreationForm',
-+    {
-+        'nodeName': drf_serializers.CharField(max_length=200),
-+        'host': drf_serializers.CharField(max_length=200),
-+        'username': drf_serializers.CharField(max_length=150),
-+        'password': drf_serializers.CharField(max_length=150),
-+        'confirm_password': drf_serializers.CharField(max_length=150),
-+    }
-+), description="Add a new remote node, with host, username, and password.")
-+@api_view(['GET', 'POST'])
-+@user_passes_test(lambda u: u.is_staff)
-+@login_required(login_url='/login')
-+def remote_node_list_api(request):
-+    if request.method == 'GET':
-+        nodes = RemoteNode.objects.all()
-+        return Response(serialize(nodes, many=True))
-+    elif request.method == 'POST':
-+        if request.data['password'] != request.data['confirm_password']:
-+            return Response({'error': 'Passwords do not match'}, status=400)
-+        if RemoteNode.objects.filter(nodeName=request.data['nodeName']).exists():
-+            return Response({'error': 'Node name already exists'}, status=400)
-+        if RemoteNode.objects.filter(host=request.data['host']).exists():
-+            return Response({'error': 'Host already exists'}, status=400)
-+        serializer = RemoteNodeSerializer(data=request.data)
-+        if serializer.is_valid():
-+            serializer.save()
-+            return Response(serializer.data, status=201)
-+        return Response(serializer.errors, status=400)
-+
-+@extend_schema(methods=['GET'], responses=inline_serializer(    
-+    'UserListSerializer',
-+    {
-+        'username': drf_serializers.CharField(max_length=150),
-+        'password': drf_serializers.CharField(max_length=150),
-+        'confirm_password': drf_serializers.CharField(max_length=150),
-+        'nodeName': drf_serializers.CharField(max_length=200),
-+    }
-+, many=True), description="Gets a list of all the current local users.")
-+@extend_schema(methods=['POST'], request=inline_serializer(
-+    'NodeUserRegistrationForm',
-+    {
-+        'username': drf_serializers.CharField(max_length=150),
-+        'password': drf_serializers.CharField(max_length=150),
-+        'confirm_password': drf_serializers.CharField(max_length=150),
-+        'nodeName': drf_serializers.CharField(max_length=200),
-+    }
-+), description="Add a new remote node user account.")
-+@api_view(['GET', 'POST'])
-+@user_passes_test(lambda u: u.is_staff)
-+@login_required(login_url='/login')
-+def node_user_list_api(request):
-+    if request.method == 'GET':
-+        users = User.objects.all()
-+        return Response(serialize(users, many=True))
-+    elif request.method == 'POST':
-+
-+        if request.data['password'] != request.data['confirm_password']:
-+            return Response({'error': 'Passwords do not match'}, status=400)
-+        
-+        node = get_object_or_404(RemoteNode, nodeName=request.data['nodeName'])
-+
-+        # Create the user and save it to the remote node
-+        new_user = User.objects.create_user(username=request.data['username'], password=request.data['password'])
-+        node.nodeUser = new_user
-+        node.save()
-+        
-+        return Response(serialize(new_user), status=201)
-+
-+@extend_schema(methods=['PUT'], request=inline_serializer(
-+    'NodeUserUpdateForm',
-+    {
-+        'username': drf_serializers.CharField(max_length=150),
-+        'password': drf_serializers.CharField(max_length=150),
-+    }
-+), description="Update an existing remote node user account.")
-+@extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node user account.")
-+@api_view(['PUT', 'DELETE'])
-+@user_passes_test(lambda u: u.is_staff)
-+@login_required(login_url='/login')
-+def node_user_detail_api(request, username):
-+    user = get_object_or_404(User, username=username)
-+    if request.method == 'PUT':
-+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
-+        password = data.pop('password', None)
-+        new_username = data.pop('username', None)
-+
-+        if not password:
-+            return Response({'error': 'Password is required'}, status=400)
-+
-+        user.set_password(password)
-+        if new_username:
-+            user.username = new_username
-+        user.save()
-+        
-+        return Response(serialize(user), status=201)
-+    elif request.method == 'DELETE':
-+        user.delete()
-+        return Response(status=204)
-diff --git a/distribution/classes/models.py b/distribution/classes/models.py
-index 4023965..4617db3 100644
---- a/distribution/classes/models.py
-+++ b/distribution/classes/models.py
-@@ -28,8 +28,11 @@ class Author(models.Model):
-     profileImageContentType = models.CharField(max_length=100, blank=True, null=True)
-     web = models.URLField(max_length=500, blank=False, null=False)
- 
-+
-     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
-     remote = models.BooleanField(null=False, default=False)
-+    # If they are remote, store a reference to their node with cascading delete so that removing a node removes all their authors
-+    node = models.ForeignKey('RemoteNode', on_delete=models.CASCADE, null=True, blank=True)
- 
-     # override init so that we can grab web root before we crash if we are passing it in the creation
-     def __init__(self, *args, **kwargs):
-@@ -43,7 +46,7 @@ class Author(models.Model):
-         # Make sure we don't include the "api/" at the end of host for internal use
-         if self.host:
-             clean_host = self.host.rstrip('/')
--            clean_host.removesuffix('/api')
-+            clean_host = clean_host.removesuffix('/api')
-             self.host = clean_host
- 
-         if not self.id:
-@@ -262,6 +265,11 @@ class InboxEntry(models.Model):
- 
- class RemoteNode(models.Model):
-     host = models.URLField(primary_key=True, max_length=500, blank=False, null=False)
-+    
-+    # For identifying hosts in a human readable way
-+    nodeName = models.CharField(max_length=200, null=False, blank=False, unique=True)
-+
-+    nodeUser = models.OneToOneField(User, on_delete=models.CASCADE)
- 
-     username = models.CharField(max_length=200, blank=False, null=False)
-     password = models.CharField(max_length=200, blank=False, null=False)
-@@ -270,7 +278,7 @@ class RemoteNode(models.Model):
-         # Try our best to enforce the internal host representation without /api
-         if self.host:
-             clean_host = self.host.rstrip('/')
--            clean_host.removesuffix('/api')
-+            clean_host = clean_host.removesuffix('/api')
-             self.host = clean_host
-         super().save(*args, **kwargs)
- 
-diff --git a/distribution/classes/serializers.py b/distribution/classes/serializers.py
-index ed38e94..7f8b5b6 100644
---- a/distribution/classes/serializers.py
-+++ b/distribution/classes/serializers.py
-@@ -1,7 +1,8 @@
- # serializers here
- from rest_framework import serializers
- from django.core.exceptions import ObjectDoesNotExist
--from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
-+from django.contrib.auth.models import User
-+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, RemoteNode
- 
- class AuthorSerializer(serializers.ModelSerializer):
-     type = serializers.SerializerMethodField()
-@@ -34,11 +35,23 @@ class AuthorSerializer(serializers.ModelSerializer):
-         web_root = validated_data.pop('web_root', None)
-         remote = validated_data.pop('remote', False)
-         fqid = validated_data.pop('fqid', None)
-+        host = validated_data.pop('host', None)
-+
-         author = Author(**validated_data)
-+        
-         if fqid:
-             author.id = fqid
-+            
-         author.remote = remote
-+        
-+        if host:
-+            host = host.rstrip('/').removesuffix('/api/')
-+            node = RemoteNode.objects.filter(host=host).first()
-+            author.node = node
-+            author.host = host
-+            
-         author.save(web_root=web_root)
-+        
-         return author
- 
-     def update(self, instance, validated_data):
-@@ -301,3 +314,23 @@ class HostedImageSerializer(serializers.ModelSerializer):
-         if request is None:
-             return f"{obj.id}/content/"
-         return request.build_absolute_uri(f"/api/images/{obj.serial}/content/")
-+
-+class RemoteNodeSerializer(serializers.ModelSerializer):
-+    type = serializers.SerializerMethodField()
-+    
-+    class Meta:
-+        model = RemoteNode
-+        fields = ['type', 'host', 'nodeName', 'username', 'password']
-+    
-+    def get_type(self, obj):
-+        return "remote_node"
-+
-+class UserSerializer(serializers.ModelSerializer):
-+    type = serializers.SerializerMethodField()
-+    
-+    class Meta:
-+        model = User
-+        fields = ['type', 'username', 'password']
-+    
-+    def get_type(self, obj):
-+        return "user"
-\ No newline at end of file
-diff --git a/distribution/helpers/utils.py b/distribution/helpers/utils.py
-index 7ac3fd9..7a7823a 100644
---- a/distribution/helpers/utils.py
-+++ b/distribution/helpers/utils.py
-@@ -3,9 +3,10 @@ import base64
- from requests.exceptions import RequestException
- from django.db.models.query import QuerySet
- import concurrent.futures
-+from django.contrib.auth.models import User 
- from thefuzz import fuzz
- from ..classes.models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
--from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
-+from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer, RemoteNodeSerializer, UserSerializer
- 
- CONTENT_SERIALIZER_MAP = {
-     Like: LikeSerializer,
-@@ -13,7 +14,9 @@ CONTENT_SERIALIZER_MAP = {
-     FollowRequest: FollowRequestSerializer,
-     Author: AuthorSerializer,
-     Notification: NotificationSerializer,
--    Entry: EntrySerializer
-+    Entry: EntrySerializer,
-+    RemoteNode: RemoteNodeSerializer,
-+    User: UserSerializer
- }
- 
- def get_serializer(obj, **kwargs):
-@@ -36,7 +39,7 @@ class Methods:
- def send(host, target_url, payload=None, method:Methods=Methods.GET):
-     try:
-         # We are going to need to send out authorization along with the information'
--        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('api'))
-+        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('/api'))
- 
-         if method == Methods.GET:
-             response = method(
-@@ -136,8 +139,21 @@ def get_author(request, fqid:str=None, author=None, remote=True):
-     # Not local try to create from provided dict data
-     if author:
-         a_serializer = AuthorSerializer(data=author)
--        if a_serializer.is_valid():
--            return a_serializer.save(host=author['host'], web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
-+        host = author.get('host', '')
-+        if host:
-+            host = host.rstrip('/').removesuffix('/api')
-+        
-+        if a_serializer.is_valid() and not remote:
-+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=None, fqid=fqid)
-+        elif a_serializer.is_valid() and remote:
-+            # We need to know their host if they are remote
-+            if not host:
-+                return None
-+            # If we have a node to store it with we use it, otherwise we don't have a known node, and reject it
-+            node = RemoteNode.objects.filter(host=host).first()
-+            if not node:
-+                return None
-+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=node, fqid=fqid)
-         return None
- 
-     # If no dict data provided try to fetch from their node using the FQID
-diff --git a/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py b/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py
-new file mode 100644
-index 0000000..2906178
---- /dev/null
-+++ b/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py
-@@ -0,0 +1,32 @@
-+# Generated by Django 6.0.2 on 2026-03-27 22:58
-+
-+import django.db.models.deletion
-+from django.conf import settings
-+from django.db import migrations, models
-+
-+
-+class Migration(migrations.Migration):
-+
-+    dependencies = [
-+        ('distribution', '0005_remove_entry_image_entry_image_base64_and_more'),
-+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-+    ]
-+
-+    operations = [
-+        migrations.AddField(
-+            model_name='author',
-+            name='node',
-+            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.CASCADE, to='distribution.remotenode'),
-+        ),
-+        migrations.AddField(
-+            model_name='remotenode',
-+            name='nodeName',
-+            field=models.CharField(default='NONE', max_length=200, unique=True),
-+            preserve_default=False,
-+        ),
-+        migrations.AddField(
-+            model_name='remotenode',
-+            name='nodeUser',
-+            field=models.OneToOneField(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='remote_node', to=settings.AUTH_USER_MODEL),
-+        ),
-+    ]
-diff --git a/distribution/migrations/0007_alter_author_node.py b/distribution/migrations/0007_alter_author_node.py
-new file mode 100644
-index 0000000..969deda
---- /dev/null
-+++ b/distribution/migrations/0007_alter_author_node.py
-@@ -0,0 +1,19 @@
-+# Generated by Django 6.0.2 on 2026-03-27 23:05
-+
-+import django.db.models.deletion
-+from django.db import migrations, models
-+
-+
-+class Migration(migrations.Migration):
-+
-+    dependencies = [
-+        ('distribution', '0006_author_node_remotenode_nodename_remotenode_nodeuser'),
-+    ]
-+
-+    operations = [
-+        migrations.AlterField(
-+            model_name='author',
-+            name='node',
-+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='distribution.remotenode'),
-+        ),
-+    ]
-diff --git a/distribution/static/distribution/css/style.css b/distribution/static/distribution/css/style.css
-index 59b6739..58be8ec 100644
---- a/distribution/static/distribution/css/style.css
-+++ b/distribution/static/distribution/css/style.css
-@@ -1370,6 +1370,11 @@ section ul li h4 {
- [data-theme="dark"] .search-placeholder,
- [data-theme="dark"] .search-no-result { color: white; }
- 
-+[data-theme="light"] .search-input,
-+[data-theme="light"] .search-result,
-+[data-theme="light"] .search-placeholder,
-+[data-theme="light"] .search-no-result { color: black; }
-+
- .entry-title,
- .entry-content,
- .entry-description-detail,
-@@ -1390,4 +1395,71 @@ h3, h4, p {
- .entry-content pre {
-     word-break: break-all;
-     overflow-wrap: anywhere;
-+}
-+
-+/* Table Styling */
-+.table {
-+    width: 100%;
-+    table-layout: fixed;
-+    border-collapse: collapse;
-+    background: white;
-+    border-radius: var(--border-radius-md);
-+    overflow: hidden;
-+    box-shadow: var(--shadow-sm);
-+    margin-bottom: var(--space-6);
-+}
-+
-+.table th, .table td {
-+    padding: var(--space-3) var(--space-4);
-+    text-align: left;
-+    border: 1px solid var(--gray-200);
-+    font-size: var(--text-sm);
-+    word-wrap: break-word; /* Stops long strings from breaking the layour */
-+}
-+
-+.table th {
-+    background: var(--gray-50);
-+    font-weight: var(--font-semi-bold);
-+    color: var(--gray-700);
-+    text-transform: uppercase;
-+    letter-spacing: 0.02em;
-+    font-size: var(--text-xs);
-+}
-+
-+.table tr:hover td {
-+    background-color: var(--gray-50);
-+}
-+
-+/* make buttons look nice togehter */
-+.table td.actions-cell {
-+    display: flex;
-+    gap: var(--space-2);
-+    /* No double border */
-+    border-bottom: none; 
-+    border-top: none;
-+    border-right: none;
-+}
-+
-+[data-theme="dark"] .table {
-+    background: var(--bg-surface);
-+}
-+
-+[data-theme="dark"] .table th {
-+    background: var(--gray-100);
-+    color: var(--gray-400);
-+}
-+
-+[data-theme="dark"] .table th,
-+[data-theme="dark"] .table td {
-+    border-color: var(--gray-200);
-+    color: var(--gray-900);
-+}
-+
-+[data-theme="dark"] .table tr:hover td {
-+    background-color: var(--bg-surface-hover);
-+}
-+
-+.actions-cell .btn {
-+    flex: 1;
-+    justify-content: center;
- }
-\ No newline at end of file
+diff --git a/diff.txt b/diff.txt
+index d0d3cec..e69de29 100644
+--- a/diff.txt
++++ b/diff.txt
+@@ -1,857 +0,0 @@
+-diff --git a/distribution/api/__init__.py b/distribution/api/__init__.py
+-index 6f7da4c..725e3d9 100644
+---- a/distribution/api/__init__.py
+-+++ b/distribution/api/__init__.py
+-@@ -6,3 +6,4 @@ from .image_apis import *
+- from .inbox_apis import *
+- from .like_apis import *
+- from .search_apis import *
+-+from .admin_apis import *
+-diff --git a/distribution/api/admin_apis.py b/distribution/api/admin_apis.py
+-new file mode 100644
+-index 0000000..0fa96ae
+---- /dev/null
+-+++ b/distribution/api/admin_apis.py
+-@@ -0,0 +1,166 @@
+-+from django.http import Http404, HttpResponseForbidden, HttpResponse
+-+from django.shortcuts import render, redirect, get_object_or_404
+-+from django.contrib.auth.decorators import login_required, user_passes_test
+-+from django.contrib import messages
+-+from django.db.models import Q
+-+from django.contrib.contenttypes.models import ContentType
+-+from django.contrib.auth.models import User
+-+import requests, base64
+-+
+-+from drf_spectacular.utils import extend_schema, inline_serializer
+-+from drf_spectacular.types import OpenApiTypes
+-+
+-+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
+-+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
+-+from rest_framework.response import Response
+-+from rest_framework.parsers import MultiPartParser, FormParser
+-+from rest_framework.permissions import IsAuthenticated
+-+from rest_framework import serializers as drf_serializers
+-+
+-+from commonmark import commonmark
+-+from urllib.parse import unquote
+-+
+-+from ..forms import AuthorRegistrationForm, EntryForm
+-+from ..classes.models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
+-+from ..classes.serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer, RemoteNodeSerializer
+-+from ..external_api import sync_github_activity
+-+from ..helpers.utils import *
+-+from urllib.parse import unquote
+-+
+-+@extend_schema(methods=['GET'], responses=RemoteNodeSerializer(many=True), description="Gets a list of all the current known remote nodes with our username and password for them.")
+-+@extend_schema(methods=['PUT'], request=inline_serializer(
+-+    'RemoteNodeCreationForm',
+-+    {
+-+        'nodeName': drf_serializers.CharField(max_length=200),
+-+        'host': drf_serializers.CharField(max_length=200),
+-+        'username': drf_serializers.CharField(max_length=150),
+-+        'password': drf_serializers.CharField(max_length=150),
+-+        'confirm_password': drf_serializers.CharField(max_length=150),
+-+    }
+-+), description="Update an existing remote node, with host, username, and password.")
+-+@extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node at the given host. This also deletes all associated users and authors.")
+-+@api_view(['GET', 'PUT', 'DELETE'])
+-+@user_passes_test(lambda u: u.is_staff)
+-+@login_required(login_url='/login')
+-+def remote_node_detail_api(request, nodeName):
+-+    nodeName = unquote(nodeName)
+-+    if request.method == 'GET':
+-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
+-+        return Response(serialize(node))
+-+    elif request.method == 'PUT':
+-+        if request.data['password'] != request.data['confirm_password']:
+-+            return Response({'error': 'Passwords do not match'}, status=400)
+-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
+-+        if request.data['host']:
+-+            node.host = request.data['host']
+-+        if request.data['username']:
+-+            node.username = request.data['username']
+-+        if request.data['password']:
+-+            node.password = request.data['password']
+-+        node.save()
+-+        return Response(serialize(node))
+-+    elif request.method == 'DELETE':
+-+        node = get_object_or_404(RemoteNode, nodeName=nodeName)
+-+        node.delete()
+-+        return Response(status=204) 
+-+
+-+@extend_schema(methods=['GET'], responses=RemoteNodeSerializer(many=True), description="Gets a list of all the current known remote nodes with our username and password for them.")
+-+@extend_schema(methods=['POST'], request=inline_serializer(
+-+    'RemoteNodeCreationForm',
+-+    {
+-+        'nodeName': drf_serializers.CharField(max_length=200),
+-+        'host': drf_serializers.CharField(max_length=200),
+-+        'username': drf_serializers.CharField(max_length=150),
+-+        'password': drf_serializers.CharField(max_length=150),
+-+        'confirm_password': drf_serializers.CharField(max_length=150),
+-+    }
+-+), description="Add a new remote node, with host, username, and password.")
+-+@api_view(['GET', 'POST'])
+-+@user_passes_test(lambda u: u.is_staff)
+-+@login_required(login_url='/login')
+-+def remote_node_list_api(request):
+-+    if request.method == 'GET':
+-+        nodes = RemoteNode.objects.all()
+-+        return Response(serialize(nodes, many=True))
+-+    elif request.method == 'POST':
+-+        if request.data['password'] != request.data['confirm_password']:
+-+            return Response({'error': 'Passwords do not match'}, status=400)
+-+        if RemoteNode.objects.filter(nodeName=request.data['nodeName']).exists():
+-+            return Response({'error': 'Node name already exists'}, status=400)
+-+        if RemoteNode.objects.filter(host=request.data['host']).exists():
+-+            return Response({'error': 'Host already exists'}, status=400)
+-+        serializer = RemoteNodeSerializer(data=request.data)
+-+        if serializer.is_valid():
+-+            serializer.save()
+-+            return Response(serializer.data, status=201)
+-+        return Response(serializer.errors, status=400)
+-+
+-+@extend_schema(methods=['GET'], responses=inline_serializer(    
+-+    'UserListSerializer',
+-+    {
+-+        'username': drf_serializers.CharField(max_length=150),
+-+        'password': drf_serializers.CharField(max_length=150),
+-+        'confirm_password': drf_serializers.CharField(max_length=150),
+-+        'nodeName': drf_serializers.CharField(max_length=200),
+-+    }
+-+, many=True), description="Gets a list of all the current local users.")
+-+@extend_schema(methods=['POST'], request=inline_serializer(
+-+    'NodeUserRegistrationForm',
+-+    {
+-+        'username': drf_serializers.CharField(max_length=150),
+-+        'password': drf_serializers.CharField(max_length=150),
+-+        'confirm_password': drf_serializers.CharField(max_length=150),
+-+        'nodeName': drf_serializers.CharField(max_length=200),
+-+    }
+-+), description="Add a new remote node user account.")
+-+@api_view(['GET', 'POST'])
+-+@user_passes_test(lambda u: u.is_staff)
+-+@login_required(login_url='/login')
+-+def node_user_list_api(request):
+-+    if request.method == 'GET':
+-+        users = User.objects.all()
+-+        return Response(serialize(users, many=True))
+-+    elif request.method == 'POST':
+-+
+-+        if request.data['password'] != request.data['confirm_password']:
+-+            return Response({'error': 'Passwords do not match'}, status=400)
+-+        
+-+        node = get_object_or_404(RemoteNode, nodeName=request.data['nodeName'])
+-+
+-+        # Create the user and save it to the remote node
+-+        new_user = User.objects.create_user(username=request.data['username'], password=request.data['password'])
+-+        node.nodeUser = new_user
+-+        node.save()
+-+        
+-+        return Response(serialize(new_user), status=201)
+-+
+-+@extend_schema(methods=['PUT'], request=inline_serializer(
+-+    'NodeUserUpdateForm',
+-+    {
+-+        'username': drf_serializers.CharField(max_length=150),
+-+        'password': drf_serializers.CharField(max_length=150),
+-+    }
+-+), description="Update an existing remote node user account.")
+-+@extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node user account.")
+-+@api_view(['PUT', 'DELETE'])
+-+@user_passes_test(lambda u: u.is_staff)
+-+@login_required(login_url='/login')
+-+def node_user_detail_api(request, username):
+-+    user = get_object_or_404(User, username=username)
+-+    if request.method == 'PUT':
+-+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+-+        password = data.pop('password', None)
+-+        new_username = data.pop('username', None)
+-+
+-+        if not password:
+-+            return Response({'error': 'Password is required'}, status=400)
+-+
+-+        user.set_password(password)
+-+        if new_username:
+-+            user.username = new_username
+-+        user.save()
+-+        
+-+        return Response(serialize(user), status=201)
+-+    elif request.method == 'DELETE':
+-+        user.delete()
+-+        return Response(status=204)
+-diff --git a/distribution/classes/models.py b/distribution/classes/models.py
+-index 4023965..4617db3 100644
+---- a/distribution/classes/models.py
+-+++ b/distribution/classes/models.py
+-@@ -28,8 +28,11 @@ class Author(models.Model):
+-     profileImageContentType = models.CharField(max_length=100, blank=True, null=True)
+-     web = models.URLField(max_length=500, blank=False, null=False)
+- 
+-+
+-     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
+-     remote = models.BooleanField(null=False, default=False)
+-+    # If they are remote, store a reference to their node with cascading delete so that removing a node removes all their authors
+-+    node = models.ForeignKey('RemoteNode', on_delete=models.CASCADE, null=True, blank=True)
+- 
+-     # override init so that we can grab web root before we crash if we are passing it in the creation
+-     def __init__(self, *args, **kwargs):
+-@@ -43,7 +46,7 @@ class Author(models.Model):
+-         # Make sure we don't include the "api/" at the end of host for internal use
+-         if self.host:
+-             clean_host = self.host.rstrip('/')
+--            clean_host.removesuffix('/api')
+-+            clean_host = clean_host.removesuffix('/api')
+-             self.host = clean_host
+- 
+-         if not self.id:
+-@@ -262,6 +265,11 @@ class InboxEntry(models.Model):
+- 
+- class RemoteNode(models.Model):
+-     host = models.URLField(primary_key=True, max_length=500, blank=False, null=False)
+-+    
+-+    # For identifying hosts in a human readable way
+-+    nodeName = models.CharField(max_length=200, null=False, blank=False, unique=True)
+-+
+-+    nodeUser = models.OneToOneField(User, on_delete=models.CASCADE)
+- 
+-     username = models.CharField(max_length=200, blank=False, null=False)
+-     password = models.CharField(max_length=200, blank=False, null=False)
+-@@ -270,7 +278,7 @@ class RemoteNode(models.Model):
+-         # Try our best to enforce the internal host representation without /api
+-         if self.host:
+-             clean_host = self.host.rstrip('/')
+--            clean_host.removesuffix('/api')
+-+            clean_host = clean_host.removesuffix('/api')
+-             self.host = clean_host
+-         super().save(*args, **kwargs)
+- 
+-diff --git a/distribution/classes/serializers.py b/distribution/classes/serializers.py
+-index ed38e94..7f8b5b6 100644
+---- a/distribution/classes/serializers.py
+-+++ b/distribution/classes/serializers.py
+-@@ -1,7 +1,8 @@
+- # serializers here
+- from rest_framework import serializers
+- from django.core.exceptions import ObjectDoesNotExist
+--from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
+-+from django.contrib.auth.models import User
+-+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, RemoteNode
+- 
+- class AuthorSerializer(serializers.ModelSerializer):
+-     type = serializers.SerializerMethodField()
+-@@ -34,11 +35,23 @@ class AuthorSerializer(serializers.ModelSerializer):
+-         web_root = validated_data.pop('web_root', None)
+-         remote = validated_data.pop('remote', False)
+-         fqid = validated_data.pop('fqid', None)
+-+        host = validated_data.pop('host', None)
+-+
+-         author = Author(**validated_data)
+-+        
+-         if fqid:
+-             author.id = fqid
+-+            
+-         author.remote = remote
+-+        
+-+        if host:
+-+            host = host.rstrip('/').removesuffix('/api/')
+-+            node = RemoteNode.objects.filter(host=host).first()
+-+            author.node = node
+-+            author.host = host
+-+            
+-         author.save(web_root=web_root)
+-+        
+-         return author
+- 
+-     def update(self, instance, validated_data):
+-@@ -301,3 +314,23 @@ class HostedImageSerializer(serializers.ModelSerializer):
+-         if request is None:
+-             return f"{obj.id}/content/"
+-         return request.build_absolute_uri(f"/api/images/{obj.serial}/content/")
+-+
+-+class RemoteNodeSerializer(serializers.ModelSerializer):
+-+    type = serializers.SerializerMethodField()
+-+    
+-+    class Meta:
+-+        model = RemoteNode
+-+        fields = ['type', 'host', 'nodeName', 'username', 'password']
+-+    
+-+    def get_type(self, obj):
+-+        return "remote_node"
+-+
+-+class UserSerializer(serializers.ModelSerializer):
+-+    type = serializers.SerializerMethodField()
+-+    
+-+    class Meta:
+-+        model = User
+-+        fields = ['type', 'username', 'password']
+-+    
+-+    def get_type(self, obj):
+-+        return "user"
+-\ No newline at end of file
+-diff --git a/distribution/helpers/utils.py b/distribution/helpers/utils.py
+-index 7ac3fd9..7a7823a 100644
+---- a/distribution/helpers/utils.py
+-+++ b/distribution/helpers/utils.py
+-@@ -3,9 +3,10 @@ import base64
+- from requests.exceptions import RequestException
+- from django.db.models.query import QuerySet
+- import concurrent.futures
+-+from django.contrib.auth.models import User 
+- from thefuzz import fuzz
+- from ..classes.models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
+--from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
+-+from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer, RemoteNodeSerializer, UserSerializer
+- 
+- CONTENT_SERIALIZER_MAP = {
+-     Like: LikeSerializer,
+-@@ -13,7 +14,9 @@ CONTENT_SERIALIZER_MAP = {
+-     FollowRequest: FollowRequestSerializer,
+-     Author: AuthorSerializer,
+-     Notification: NotificationSerializer,
+--    Entry: EntrySerializer
+-+    Entry: EntrySerializer,
+-+    RemoteNode: RemoteNodeSerializer,
+-+    User: UserSerializer
+- }
+- 
+- def get_serializer(obj, **kwargs):
+-@@ -36,7 +39,7 @@ class Methods:
+- def send(host, target_url, payload=None, method:Methods=Methods.GET):
+-     try:
+-         # We are going to need to send out authorization along with the information'
+--        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('api'))
+-+        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('/api'))
+- 
+-         if method == Methods.GET:
+-             response = method(
+-@@ -136,8 +139,21 @@ def get_author(request, fqid:str=None, author=None, remote=True):
+-     # Not local try to create from provided dict data
+-     if author:
+-         a_serializer = AuthorSerializer(data=author)
+--        if a_serializer.is_valid():
+--            return a_serializer.save(host=author['host'], web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
+-+        host = author.get('host', '')
+-+        if host:
+-+            host = host.rstrip('/').removesuffix('/api')
+-+        
+-+        if a_serializer.is_valid() and not remote:
+-+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=None, fqid=fqid)
+-+        elif a_serializer.is_valid() and remote:
+-+            # We need to know their host if they are remote
+-+            if not host:
+-+                return None
+-+            # If we have a node to store it with we use it, otherwise we don't have a known node, and reject it
+-+            node = RemoteNode.objects.filter(host=host).first()
+-+            if not node:
+-+                return None
+-+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=node, fqid=fqid)
+-         return None
+- 
+-     # If no dict data provided try to fetch from their node using the FQID
+-diff --git a/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py b/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py
+-new file mode 100644
+-index 0000000..2906178
+---- /dev/null
+-+++ b/distribution/migrations/0006_author_node_remotenode_nodename_remotenode_nodeuser.py
+-@@ -0,0 +1,32 @@
+-+# Generated by Django 6.0.2 on 2026-03-27 22:58
+-+
+-+import django.db.models.deletion
+-+from django.conf import settings
+-+from django.db import migrations, models
+-+
+-+
+-+class Migration(migrations.Migration):
+-+
+-+    dependencies = [
+-+        ('distribution', '0005_remove_entry_image_entry_image_base64_and_more'),
+-+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+-+    ]
+-+
+-+    operations = [
+-+        migrations.AddField(
+-+            model_name='author',
+-+            name='node',
+-+            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.CASCADE, to='distribution.remotenode'),
+-+        ),
+-+        migrations.AddField(
+-+            model_name='remotenode',
+-+            name='nodeName',
+-+            field=models.CharField(default='NONE', max_length=200, unique=True),
+-+            preserve_default=False,
+-+        ),
+-+        migrations.AddField(
+-+            model_name='remotenode',
+-+            name='nodeUser',
+-+            field=models.OneToOneField(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='remote_node', to=settings.AUTH_USER_MODEL),
+-+        ),
+-+    ]
+-diff --git a/distribution/migrations/0007_alter_author_node.py b/distribution/migrations/0007_alter_author_node.py
+-new file mode 100644
+-index 0000000..969deda
+---- /dev/null
+-+++ b/distribution/migrations/0007_alter_author_node.py
+-@@ -0,0 +1,19 @@
+-+# Generated by Django 6.0.2 on 2026-03-27 23:05
+-+
+-+import django.db.models.deletion
+-+from django.db import migrations, models
+-+
+-+
+-+class Migration(migrations.Migration):
+-+
+-+    dependencies = [
+-+        ('distribution', '0006_author_node_remotenode_nodename_remotenode_nodeuser'),
+-+    ]
+-+
+-+    operations = [
+-+        migrations.AlterField(
+-+            model_name='author',
+-+            name='node',
+-+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='distribution.remotenode'),
+-+        ),
+-+    ]
+-diff --git a/distribution/static/distribution/css/style.css b/distribution/static/distribution/css/style.css
+-index 59b6739..58be8ec 100644
+---- a/distribution/static/distribution/css/style.css
+-+++ b/distribution/static/distribution/css/style.css
+-@@ -1370,6 +1370,11 @@ section ul li h4 {
+- [data-theme="dark"] .search-placeholder,
+- [data-theme="dark"] .search-no-result { color: white; }
+- 
+-+[data-theme="light"] .search-input,
+-+[data-theme="light"] .search-result,
+-+[data-theme="light"] .search-placeholder,
+-+[data-theme="light"] .search-no-result { color: black; }
+-+
+- .entry-title,
+- .entry-content,
+- .entry-description-detail,
+-@@ -1390,4 +1395,71 @@ h3, h4, p {
+- .entry-content pre {
+-     word-break: break-all;
+-     overflow-wrap: anywhere;
+-+}
+-+
+-+/* Table Styling */
+-+.table {
+-+    width: 100%;
+-+    table-layout: fixed;
+-+    border-collapse: collapse;
+-+    background: white;
+-+    border-radius: var(--border-radius-md);
+-+    overflow: hidden;
+-+    box-shadow: var(--shadow-sm);
+-+    margin-bottom: var(--space-6);
+-+}
+-+
+-+.table th, .table td {
+-+    padding: var(--space-3) var(--space-4);
+-+    text-align: left;
+-+    border: 1px solid var(--gray-200);
+-+    font-size: var(--text-sm);
+-+    word-wrap: break-word; /* Stops long strings from breaking the layour */
+-+}
+-+
+-+.table th {
+-+    background: var(--gray-50);
+-+    font-weight: var(--font-semi-bold);
+-+    color: var(--gray-700);
+-+    text-transform: uppercase;
+-+    letter-spacing: 0.02em;
+-+    font-size: var(--text-xs);
+-+}
+-+
+-+.table tr:hover td {
+-+    background-color: var(--gray-50);
+-+}
+-+
+-+/* make buttons look nice togehter */
+-+.table td.actions-cell {
+-+    display: flex;
+-+    gap: var(--space-2);
+-+    /* No double border */
+-+    border-bottom: none; 
+-+    border-top: none;
+-+    border-right: none;
+-+}
+-+
+-+[data-theme="dark"] .table {
+-+    background: var(--bg-surface);
+-+}
+-+
+-+[data-theme="dark"] .table th {
+-+    background: var(--gray-100);
+-+    color: var(--gray-400);
+-+}
+-+
+-+[data-theme="dark"] .table th,
+-+[data-theme="dark"] .table td {
+-+    border-color: var(--gray-200);
+-+    color: var(--gray-900);
+-+}
+-+
+-+[data-theme="dark"] .table tr:hover td {
+-+    background-color: var(--bg-surface-hover);
+-+}
+-+
+-+.actions-cell .btn {
+-+    flex: 1;
+-+    justify-content: center;
+- }
+-\ No newline at end of file
+-diff --git a/distribution/templates/distribution/admin/admin_dash.html b/distribution/templates/distribution/admin/admin_dash.html
+-new file mode 100644
+-index 0000000..4ed8d6b
+---- /dev/null
+-+++ b/distribution/templates/distribution/admin/admin_dash.html
+-@@ -0,0 +1,55 @@
+-+{% extends 'distribution/base.html' %}
+-+
+-+{% block content %}
+-+<div class="container" style="max-width: 1000px;"> <h1>Admin Dashboard</h1>
+-+    <div style="display: flex; gap: var(--space-4); margin-bottom: var(--space-6);">
+-+        <button class="btn" onclick="window.location.href='{% url 'distribution:image-upload-page' %}'">Upload Image</button>
+-+        <button class="btn" onclick="window.location.href='{% url 'distribution:create-remote-node' %}'">Create Remote Node</button>
+-+    </div>
+-+    
+-+    <div>
+-+        <h2>Remote Nodes</h2>
+-+        <table class="table">
+-+            <thead>
+-+                <tr>
+-+                    <th>Host</th>
+-+                    <th>Username</th>
+-+                    <th>Actions</th>
+-+                </tr>
+-+            </thead>
+-+            <tbody>
+-+                {% for node in nodes %}
+-+                <tr>
+-+                    <td>{{ node.host }}</td>
+-+                    <td>{{ node.username }}</td>
+-+                    <td class="actions-cell">
+-+                        <a class="btn btn-muted" href="{% url 'distribution:edit-remote-node' node.nodeName %}">Edit</a>
+-+                        <button class="btn btn-danger" onclick="deleteRemoteNode('{{ node.nodeUser.username }}')">Delete</button>
+-+                    </td>
+-+                </tr>
+-+                {% endfor %}
+-+            </tbody>
+-+        </table>
+-+    </div>
+-+</div>
+-+
+-+<script type="module">
+-+    import { showToast } from "../../../static/distribution/js/utils.js";
+-+
+-+    window.deleteRemoteNode = function(username) {
+-+        fetch(`/admin/remotes/users/${encodeURIComponent(username)}/`, {
+-+            method: 'DELETE',
+-+            headers: {
+-+                'Content-Type': 'application/json',
+-+                'X-CSRFToken': '{{ csrf_token }}'
+-+            }
+-+        }).then(response => {
+-+            if (response.ok) {
+-+                window.location.href = '{% url "distribution:admin-dash" %}';
+-+            } else {
+-+                showToast('Failed to delete remote node');
+-+            }
+-+        });
+-+    }
+-+</script>
+-+{% endblock %}
+-\ No newline at end of file
+-diff --git a/distribution/templates/distribution/admin/node_creation.html b/distribution/templates/distribution/admin/node_creation.html
+-new file mode 100644
+-index 0000000..336f5cb
+---- /dev/null
+-+++ b/distribution/templates/distribution/admin/node_creation.html
+-@@ -0,0 +1,85 @@
+-+{% extends 'distribution/base.html' %}
+-+
+-+{% block content %}
+-+
+-+<button style="margin-bottom: var(--space-6);" class="btn" onclick="window.location.href='{% url 'distribution:admin-dash' %}'">Back to Admin Dashboard</button>
+-+<br/
+-+<label><b>Authentication for Requests to Their Node</b></label>
+-+<section style="margin-bottom: var(--space-6);" id="us-to-them">
+-+    <label for="host">Host:</label>
+-+    <input type="text" id="host" name="host">
+-+    <label for="nodeName">Node Name:</label>
+-+    <input type="text" id="nodeName" name="nodeName">
+-+    <label for="our_username">Username:</label>
+-+    <input type="text" id="our_username" name="our_username">
+-+    <label for="our_password">Password:</label>
+-+    <input type="password" id="our_password" name="our_password">
+-+    <label for="confirm_our_password">Confirm Password:</label>
+-+    <input type="password" id="confirm_our_password" name="confirm_our_password">
+-+</section>
+-+<label><b>Authentication for Requests to Our Node</b></label>
+-+<section id="them-to-us">
+-+    <label for="their_username">Username:</label>
+-+    <input type="text" id="their_username" name="their_username">
+-+    <label for="their_password">Password:</label>
+-+    <input type="password" id="their_password" name="their_password">
+-+    <label for="confirm_their_password">Confirm Password:</label>
+-+    <input type="password" id="confirm_their_password" name="confirm_their_password">
+-+</section>
+-+<button style="margin-top:var(--space-6);" onclick="createRemoteNode()">Create Remote Node</button>
+-+<script>
+-+    function createRemoteNode() {
+-+        const nodeName = document.getElementById('nodeName').value;
+-+        const host = document.getElementById('host').value;
+-+        const our_username = document.getElementById('our_username').value;
+-+        const our_password = document.getElementById('our_password').value;
+-+        const confirm_our_password = document.getElementById('confirm_our_password').value;
+-+        const node_creation_data = {
+-+            nodeName: nodeName,
+-+            host: host,
+-+            username: our_username,
+-+            password: our_password,
+-+            confirm_password: confirm_our_password
+-+        };
+-+        const their_username = document.getElementById('their_username').value;
+-+        const their_password = document.getElementById('their_password').value;
+-+        const confirm_their_password = document.getElementById('confirm_their_password').value;
+-+        const node_user_creation_data = {
+-+            nodeName: nodeName,
+-+            username: their_username,
+-+            password: their_password,
+-+            confirm_password: confirm_their_password
+-+        };
+-+        
+-+
+-+        fetch(`/admin/remotes/`, {
+-+            method: 'POST',
+-+            headers: {
+-+                'Content-Type': 'application/json',
+-+                'X-CSRFToken': '{{ csrf_token }}'
+-+            },
+-+            body: JSON.stringify(node_creation_data)
+-+        }).then(response => {
+-+            if (response.ok) {
+-+                fetch(`/admin/remotes/users/`, {
+-+                    method: 'POST',
+-+                    headers: {
+-+                        'Content-Type': 'application/json',
+-+                        'X-CSRFToken': '{{ csrf_token }}'
+-+                    },
+-+                    body: JSON.stringify(node_user_creation_data)
+-+                }).then(response => {
+-+                    if (response.ok) {
+-+                        window.location.href = '{% url "distribution:admin-dash" %}';
+-+                    } else {
+-+                        alert('Failed to create remote node');
+-+                    }
+-+                });
+-+            } else {
+-+                alert('Failed to create remote node user');
+-+            }
+-+        });
+-+    }
+-+</script>
+-+
+-+{% endblock %}
+-\ No newline at end of file
+-diff --git a/distribution/templates/distribution/admin/node_update.html b/distribution/templates/distribution/admin/node_update.html
+-new file mode 100644
+-index 0000000..cd5eeb7
+---- /dev/null
+-+++ b/distribution/templates/distribution/admin/node_update.html
+-@@ -0,0 +1,84 @@
+-+{% extends 'distribution/base.html' %}
+-+
+-+{% block content %}
+-+
+-+<a href="{% url 'distribution:admin-dash' %}">Back to Admin Dashboard</a>
+-+<label><b>Authentication for Requests to Their Node</b></label>
+-+<section id="us-to-them">
+-+    <label for="host">Host:</label>
+-+    <input type="text" id="host" name="host">
+-+    <label for="nodeName">Node Name:</label>
+-+    <input type="text" id="nodeName" name="nodeName">
+-+    <label for="our_username">Username:</label>
+-+    <input type="text" id="our_username" name="our_username">
+-+    <label for="our_password">Password:</label>
+-+    <input type="password" id="our_password" name="our_password">
+-+    <label for="confirm_our_password">Confirm Password:</label>
+-+    <input type="password" id="confirm_our_password" name="confirm_our_password">
+-+</section>
+-+<label><b>Authentication for Requests to Our Node</b></label>
+-+<section id="them-to-us">
+-+    <label for="their_username">Username:</label>
+-+    <input type="text" id="their_username" name="their_username">
+-+    <label for="their_password">Password:</label>
+-+    <input type="password" id="their_password" name="their_password">
+-+    <label for="confirm_their_password">Confirm Password:</label>
+-+    <input type="password" id="confirm_their_password" name="confirm_their_password">
+-+</section>
+-+<button onclick="updateRemoteNode()">Update Remote Node</button>
+-+<script>
+-+    function updateRemoteNode() {
+-+        const nodeName = document.getElementById('nodeName').value;
+-+        const host = document.getElementById('host').value;
+-+        const our_username = document.getElementById('our_username').value;
+-+        const our_password = document.getElementById('our_password').value;
+-+        const confirm_our_password = document.getElementById('confirm_our_password').value;
+-+        const node_creation_data = {
+-+            nodeName: nodeName,
+-+            host: host,
+-+            username: our_username,
+-+            password: our_password,
+-+            confirm_password: confirm_our_password
+-+        };
+-+        const their_username = document.getElementById('their_username').value;
+-+        const their_password = document.getElementById('their_password').value;
+-+        const confirm_their_password = document.getElementById('confirm_their_password').value;
+-+        const node_user_creation_data = {
+-+            nodeName: nodeName,
+-+            username: their_username,
+-+            password: their_password,
+-+            confirm_password: confirm_their_password
+-+        };
+-+        
+-+
+-+        fetch('{% url "distribution:remote-node-user-list-api" %}', {
+-+            method: 'POST',
+-+            headers: {
+-+                'Content-Type': 'application/json',
+-+                'X-CSRFToken': '{{ csrf_token }}'
+-+            },
+-+            body: JSON.stringify(node_user_creation_data)
+-+        }).then(response => {
+-+            if (response.ok) {
+-+                fetch('{% url "distribution:remote-node-list-api" %}', {
+-+                    method: 'POST',
+-+                    headers: {
+-+                        'Content-Type': 'application/json',
+-+                        'X-CSRFToken': '{{ csrf_token }}'
+-+                    },
+-+                    body: JSON.stringify(node_creation_data)
+-+                }).then(response => {
+-+                    if (response.ok) {
+-+                        window.location.href = '{% url "distribution:admin-dash" %}';
+-+                    } else {
+-+                        alert('Failed to create remote node');
+-+                    }
+-+                });
+-+            } else {
+-+                alert('Failed to create remote node user');
+-+            }
+-+        });
+-+    }
+-+</script>
+-+
+-+{% endblock %}
+-\ No newline at end of file
+-diff --git a/distribution/templates/distribution/base.html b/distribution/templates/distribution/base.html
+-index a81a94a..80897e7 100644
+---- a/distribution/templates/distribution/base.html
+-+++ b/distribution/templates/distribution/base.html
+-@@ -49,7 +49,7 @@
+-             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
+-         {% endif %}
+-         {% if user.is_authenticated and user.is_staff %}
+--          <a href="{% url 'distribution:image-upload-page' %}" class="admin-link">Admin</a>
+-+          <a href="{% url 'distribution:admin-dash' %}" class="admin-link">Admin</a>
+-         {% endif %}
+- 
+-         <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>
+-diff --git a/distribution/urls.py b/distribution/urls.py
+-index f810697..da80558 100644
+---- a/distribution/urls.py
+-+++ b/distribution/urls.py
+-@@ -88,6 +88,19 @@ urlpatterns = [
+-     # ======== SEARCH APIS ========
+-     path('api/search/', api.search_users, name='search'),
+- 
+-+    # ======== REMOTE-NODE VIEWS ========
+-+    path('admin/remotes/<str:nodeName>/edit/', views.edit_remote_node_view, name='edit-remote-node'),
+-+    path('admin/remotes/create/', views.create_remote_node_view, name='create-remote-node'),
+-+
+-+    # ======== REMOTE-NODE APIS ========
+-+    path('admin/remotes/', api.remote_node_list_api, name='remote-node-list-api'),
+-+    path('admin/remotes/users/', api.node_user_list_api, name='node-user-list-api'),
+-+    path('admin/remotes/users/<str:username>/', api.node_user_detail_api, name='node-user-detail-api'),
+-+    path('admin/remotes/<str:nodeName>/', api.remote_node_detail_api, name='remote-node-detail-api'), 
+-+    
+-+    # ======== ADMIN VIEWS ========
+-+    path('admin/dash/', views.admin_dash_view, name='admin-dash'),
+-+
+-     # ======== FQID APIS (has to be last since <path:> is greedy and takes everything, and urls are evaluated top down) ========
+-     path('api/entries/<path:entry_fqid>/comments/', api.fqid_entry_comments_api, name='fqid-entry-comments-api'),
+-     path('api/entries/<path:entry_fqid>/likes/', api.fqid_entry_likes_api, name='fqid-entry-likes-api'),
+-diff --git a/distribution/views/__init__.py b/distribution/views/__init__.py
+-index 88fa0ce..675196d 100644
+---- a/distribution/views/__init__.py
+-+++ b/distribution/views/__init__.py
+-@@ -3,3 +3,4 @@ from .content_views import *
+- from .entry_views import *
+- from .image_views import *
+- from .profile_views import *
+-+from .admin_views import *
+-\ No newline at end of file
+-diff --git a/distribution/views/admin_views.py b/distribution/views/admin_views.py
+-new file mode 100644
+-index 0000000..e1d2118
+---- /dev/null
+-+++ b/distribution/views/admin_views.py
+-@@ -0,0 +1,43 @@
+-+from django.http import Http404, HttpResponseForbidden, HttpResponse
+-+from django.shortcuts import render, redirect, get_object_or_404
+-+from django.contrib.auth.decorators import login_required, user_passes_test
+-+from django.contrib import messages
+-+from django.db.models import Q
+-+from django.contrib.contenttypes.models import ContentType
+-+import requests, base64
+-+
+-+from drf_spectacular.utils import extend_schema, inline_serializer
+-+from drf_spectacular.types import OpenApiTypes
+-+
+-+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
+-+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
+-+from rest_framework.response import Response
+-+from rest_framework.parsers import MultiPartParser, FormParser
+-+from rest_framework.permissions import IsAuthenticated
+-+from rest_framework import serializers as drf_serializers
+-+
+-+from commonmark import commonmark
+-+from urllib.parse import unquote
+-+
+-+from ..forms import AuthorRegistrationForm, EntryForm
+-+from ..classes.models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
+-+from ..classes.serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
+-+from ..external_api import sync_github_activity
+-+from ..helpers.utils import *
+-+
+-+@login_required(login_url='/login/')
+-+@user_passes_test(lambda u: u.is_staff)
+-+def admin_dash_view(request):
+-+    return render(request, 'distribution/admin/admin_dash.html', {
+-+        'nodes': RemoteNode.objects.all(),
+-+    })
+-+
+-+@login_required(login_url='/login/')
+-+@user_passes_test(lambda u: u.is_staff)
+-+def edit_remote_node_view(request, nodeName):
+-+    return render(request, 'distribution/admin/node_update.html')
+-+
+-+@login_required(login_url='/login/')
+-+@user_passes_test(lambda u: u.is_staff)
+-+def create_remote_node_view(request):
+-+    return render(request, 'distribution/admin/node_creation.html')
+-diff --git a/socialdistribution/urls.py b/socialdistribution/urls.py
+-index 0fef1f2..8cf5ddb 100644
+---- a/socialdistribution/urls.py
+-+++ b/socialdistribution/urls.py
+-@@ -20,8 +20,8 @@ from django.conf import settings
+- from django.conf.urls.static import static
+- 
+- urlpatterns = [
+--    path('admin/', admin.site.urls),
+-     path('', include('distribution.urls')),
+-+    path('admin/', admin.site.urls),
+- ]
+- 
+- if settings.DEBUG:
+diff --git a/distribution/migrations/0008_alter_remotenode_nodeuser.py b/distribution/migrations/0008_alter_remotenode_nodeuser.py
+index 42ec7df..b608398 100644
+--- a/distribution/migrations/0008_alter_remotenode_nodeuser.py
++++ b/distribution/migrations/0008_alter_remotenode_nodeuser.py
+@@ -16,7 +16,7 @@ class Migration(migrations.Migration):
+         migrations.AlterField(
+             model_name='remotenode',
+             name='nodeUser',
+-            field=models.OneToOneField(default='exit', on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL),
++            field=models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL),
+             preserve_default=False,
+         ),
+     ]
 diff --git a/distribution/templates/distribution/admin/admin_dash.html b/distribution/templates/distribution/admin/admin_dash.html
-new file mode 100644
-index 0000000..4ed8d6b
---- /dev/null
+index 4ed8d6b..c61d81a 100644
+--- a/distribution/templates/distribution/admin/admin_dash.html
 +++ b/distribution/templates/distribution/admin/admin_dash.html
-@@ -0,0 +1,55 @@
-+{% extends 'distribution/base.html' %}
+@@ -1,55 +1,297 @@
+ {% extends 'distribution/base.html' %}
+ 
+ {% block content %}
+-<div class="container" style="max-width: 1000px;"> <h1>Admin Dashboard</h1>
++<div class="container" style="max-width: 1100px;">
++    <h1>Admin Dashboard</h1>
+     <div style="display: flex; gap: var(--space-4); margin-bottom: var(--space-6);">
+         <button class="btn" onclick="window.location.href='{% url 'distribution:image-upload-page' %}'">Upload Image</button>
+-        <button class="btn" onclick="window.location.href='{% url 'distribution:create-remote-node' %}'">Create Remote Node</button>
++        <button class="btn" onclick="openCreateNodeModal(null)">Add Outbound Credentials (Us &rarr; Them)</button>
++        <button class="btn" onclick="openCreateUserModal(null)">Add Inbound Credentials (Them &rarr; Us)</button>
+     </div>
+-    
+-    <div>
+-        <h2>Remote Nodes</h2>
+-        <table class="table">
+-            <thead>
+-                <tr>
+-                    <th>Host</th>
+-                    <th>Username</th>
+-                    <th>Actions</th>
+-                </tr>
+-            </thead>
+-            <tbody>
+-                {% for node in nodes %}
+-                <tr>
+-                    <td>{{ node.host }}</td>
+-                    <td>{{ node.username }}</td>
+-                    <td class="actions-cell">
+-                        <a class="btn btn-muted" href="{% url 'distribution:edit-remote-node' node.nodeName %}">Edit</a>
+-                        <button class="btn btn-danger" onclick="deleteRemoteNode('{{ node.nodeUser.username }}')">Delete</button>
+-                    </td>
+-                </tr>
+-                {% endfor %}
+-            </tbody>
+-        </table>
 +
-+{% block content %}
-+<div class="container" style="max-width: 1000px;"> <h1>Admin Dashboard</h1>
-+    <div style="display: flex; gap: var(--space-4); margin-bottom: var(--space-6);">
-+        <button class="btn" onclick="window.location.href='{% url 'distribution:image-upload-page' %}'">Upload Image</button>
-+        <button class="btn" onclick="window.location.href='{% url 'distribution:create-remote-node' %}'">Create Remote Node</button>
-+    </div>
-+    
-+    <div>
-+        <h2>Remote Nodes</h2>
-+        <table class="table">
-+            <thead>
-+                <tr>
-+                    <th>Host</th>
-+                    <th>Username</th>
-+                    <th>Actions</th>
-+                </tr>
-+            </thead>
-+            <tbody>
-+                {% for node in nodes %}
-+                <tr>
-+                    <td>{{ node.host }}</td>
-+                    <td>{{ node.username }}</td>
-+                    <td class="actions-cell">
-+                        <a class="btn btn-muted" href="{% url 'distribution:edit-remote-node' node.nodeName %}">Edit</a>
-+                        <button class="btn btn-danger" onclick="deleteRemoteNode('{{ node.nodeUser.username }}')">Delete</button>
-+                    </td>
-+                </tr>
-+                {% endfor %}
-+            </tbody>
-+        </table>
-+    </div>
++    <h2>Remote Nodes</h2>
++    <table class="table">
++        <thead>
++            <tr>
++                <th style="width: 50%;">Our Credentials (Us &rarr; Them)</th>
++                <th style="width: 50%;">Their Credentials (Them &rarr; Us)</th>
++            </tr>
++        </thead>
++        <tbody>
++            {% for node in nodes %}
++            <tr>
++                <td style="vertical-align: top; border-right: 1px solid var(--gray-200);">
++                    <div style="font-weight: var(--font-semi-bold);">{{ node.nodeName }}</div>
++                    <div style="color: var(--text-muted); font-size: var(--text-sm);">{{ node.host }}</div>
++                    <div style="font-size: var(--text-sm); margin-top: var(--space-1);">Username: {{ node.username }}</div>
++                    <div class="actions-cell" style="margin-top: var(--space-3);">
++                        <button class="btn btn-muted"
++                                data-nodename="{{ node.nodeName }}"
++                                data-host="{{ node.host }}"
++                                data-username="{{ node.username }}"
++                                onclick="openEditNodeModal(this)">Edit</button>
++                        <button class="btn btn-danger"
++                                data-nodename="{{ node.nodeName }}"
++                                onclick="openDeleteNodeModal(this)">Delete</button>
++                    </div>
++                </td>
++                <td style="vertical-align: top;">
++                    {% if node.nodeUser %}
++                    <div style="font-size: var(--text-sm);">Username: <strong>{{ node.nodeUser.username }}</strong></div>
++                    <div class="actions-cell" style="margin-top: var(--space-3);">
++                        <button class="btn btn-muted"
++                                data-username="{{ node.nodeUser.username }}"
++                                onclick="openEditUserModal(this)">Edit</button>
++                        <button class="btn btn-danger"
++                                data-username="{{ node.nodeUser.username }}"
++                                onclick="openDeleteUserModal(this)">Delete</button>
++                    </div>
++                    {% else %}
++                    <div style="color: var(--text-muted); font-size: var(--text-sm);">No inbound user configured</div>
++                    <button class="btn" style="margin-top: var(--space-3);"
++                            data-nodename="{{ node.nodeName }}"
++                            onclick="openCreateUserModal(this.dataset.nodename)">Add User</button>
++                    {% endif %}
++                </td>
++            </tr>
++            {% endfor %}
++            {% for user in orphan_users %}
++            <tr>
++                <td style="vertical-align: top; border-right: 1px solid var(--gray-200);">
++                    <div style="color: var(--text-muted); font-size: var(--text-sm);">No node linked</div>
++                    <button class="btn" style="margin-top: var(--space-3);"
++                            data-username="{{ user.username }}"
++                            onclick="openCreateNodeModal(this.dataset.username)">Add Node</button>
++                </td>
++                <td style="vertical-align: top;">
++                    <div style="font-size: var(--text-sm);">Username: <strong>{{ user.username }}</strong></div>
++                    <div class="actions-cell" style="margin-top: var(--space-3);">
++                        <button class="btn btn-muted"
++                                data-username="{{ user.username }}"
++                                onclick="openEditUserModal(this)">Edit</button>
++                        <button class="btn btn-danger"
++                                data-username="{{ user.username }}"
++                                onclick="openDeleteUserModal(this)">Delete</button>
++                    </div>
++                </td>
++            </tr>
++            {% endfor %}
++            {% if not nodes and not orphan_users %}
++            <tr>
++                <td colspan="2" style="text-align: center; color: var(--text-muted);">No remote nodes configured.</td>
++            </tr>
++            {% endif %}
++        </tbody>
++    </table>
 +</div>
 +
-+<script type="module">
-+    import { showToast } from "../../../static/distribution/js/utils.js";
-+
-+    window.deleteRemoteNode = function(username) {
-+        fetch(`/admin/remotes/users/${encodeURIComponent(username)}/`, {
-+            method: 'DELETE',
-+            headers: {
-+                'Content-Type': 'application/json',
-+                'X-CSRFToken': '{{ csrf_token }}'
-+            }
-+        }).then(response => {
-+            if (response.ok) {
-+                window.location.href = '{% url "distribution:admin-dash" %}';
-+            } else {
-+                showToast('Failed to delete remote node');
-+            }
-+        });
-+    }
-+</script>
-+{% endblock %}
-\ No newline at end of file
-diff --git a/distribution/templates/distribution/admin/node_creation.html b/distribution/templates/distribution/admin/node_creation.html
-new file mode 100644
-index 0000000..336f5cb
---- /dev/null
-+++ b/distribution/templates/distribution/admin/node_creation.html
-@@ -0,0 +1,85 @@
-+{% extends 'distribution/base.html' %}
-+
-+{% block content %}
-+
-+<button style="margin-bottom: var(--space-6);" class="btn" onclick="window.location.href='{% url 'distribution:admin-dash' %}'">Back to Admin Dashboard</button>
-+<br/
-+<label><b>Authentication for Requests to Their Node</b></label>
-+<section style="margin-bottom: var(--space-6);" id="us-to-them">
-+    <label for="host">Host:</label>
-+    <input type="text" id="host" name="host">
-+    <label for="nodeName">Node Name:</label>
-+    <input type="text" id="nodeName" name="nodeName">
-+    <label for="our_username">Username:</label>
-+    <input type="text" id="our_username" name="our_username">
-+    <label for="our_password">Password:</label>
-+    <input type="password" id="our_password" name="our_password">
-+    <label for="confirm_our_password">Confirm Password:</label>
-+    <input type="password" id="confirm_our_password" name="confirm_our_password">
-+</section>
-+<label><b>Authentication for Requests to Our Node</b></label>
-+<section id="them-to-us">
-+    <label for="their_username">Username:</label>
-+    <input type="text" id="their_username" name="their_username">
-+    <label for="their_password">Password:</label>
-+    <input type="password" id="their_password" name="their_password">
-+    <label for="confirm_their_password">Confirm Password:</label>
-+    <input type="password" id="confirm_their_password" name="confirm_their_password">
-+</section>
-+<button style="margin-top:var(--space-6);" onclick="createRemoteNode()">Create Remote Node</button>
-+<script>
-+    function createRemoteNode() {
-+        const nodeName = document.getElementById('nodeName').value;
-+        const host = document.getElementById('host').value;
-+        const our_username = document.getElementById('our_username').value;
-+        const our_password = document.getElementById('our_password').value;
-+        const confirm_our_password = document.getElementById('confirm_our_password').value;
-+        const node_creation_data = {
-+            nodeName: nodeName,
-+            host: host,
-+            username: our_username,
-+            password: our_password,
-+            confirm_password: confirm_our_password
-+        };
-+        const their_username = document.getElementById('their_username').value;
-+        const their_password = document.getElementById('their_password').value;
-+        const confirm_their_password = document.getElementById('confirm_their_password').value;
-+        const node_user_creation_data = {
-+            nodeName: nodeName,
-+            username: their_username,
-+            password: their_password,
-+            confirm_password: confirm_their_password
-+        };
-+        
-+
-+        fetch(`/admin/remotes/`, {
-+            method: 'POST',
-+            headers: {
-+                'Content-Type': 'application/json',
-+                'X-CSRFToken': '{{ csrf_token }}'
-+            },
-+            body: JSON.stringify(node_creation_data)
-+        }).then(response => {
-+            if (response.ok) {
-+                fetch(`/admin/remotes/users/`, {
-+                    method: 'POST',
-+                    headers: {
-+                        'Content-Type': 'application/json',
-+                        'X-CSRFToken': '{{ csrf_token }}'
-+                    },
-+                    body: JSON.stringify(node_user_creation_data)
-+                }).then(response => {
-+                    if (response.ok) {
-+                        window.location.href = '{% url "distribution:admin-dash" %}';
-+                    } else {
-+                        alert('Failed to create remote node');
-+                    }
-+                });
-+            } else {
-+                alert('Failed to create remote node user');
-+            }
-+        });
-+    }
-+</script>
-+
-+{% endblock %}
-\ No newline at end of file
-diff --git a/distribution/templates/distribution/admin/node_update.html b/distribution/templates/distribution/admin/node_update.html
-new file mode 100644
-index 0000000..cd5eeb7
---- /dev/null
-+++ b/distribution/templates/distribution/admin/node_update.html
-@@ -0,0 +1,84 @@
-+{% extends 'distribution/base.html' %}
-+
-+{% block content %}
-+
-+<a href="{% url 'distribution:admin-dash' %}">Back to Admin Dashboard</a>
-+<label><b>Authentication for Requests to Their Node</b></label>
-+<section id="us-to-them">
-+    <label for="host">Host:</label>
-+    <input type="text" id="host" name="host">
-+    <label for="nodeName">Node Name:</label>
-+    <input type="text" id="nodeName" name="nodeName">
-+    <label for="our_username">Username:</label>
-+    <input type="text" id="our_username" name="our_username">
-+    <label for="our_password">Password:</label>
-+    <input type="password" id="our_password" name="our_password">
-+    <label for="confirm_our_password">Confirm Password:</label>
-+    <input type="password" id="confirm_our_password" name="confirm_our_password">
-+</section>
-+<label><b>Authentication for Requests to Our Node</b></label>
-+<section id="them-to-us">
-+    <label for="their_username">Username:</label>
-+    <input type="text" id="their_username" name="their_username">
-+    <label for="their_password">Password:</label>
-+    <input type="password" id="their_password" name="their_password">
-+    <label for="confirm_their_password">Confirm Password:</label>
-+    <input type="password" id="confirm_their_password" name="confirm_their_password">
-+</section>
-+<button onclick="updateRemoteNode()">Update Remote Node</button>
-+<script>
-+    function updateRemoteNode() {
-+        const nodeName = document.getElementById('nodeName').value;
-+        const host = document.getElementById('host').value;
-+        const our_username = document.getElementById('our_username').value;
-+        const our_password = document.getElementById('our_password').value;
-+        const confirm_our_password = document.getElementById('confirm_our_password').value;
-+        const node_creation_data = {
-+            nodeName: nodeName,
-+            host: host,
-+            username: our_username,
-+            password: our_password,
-+            confirm_password: confirm_our_password
-+        };
-+        const their_username = document.getElementById('their_username').value;
-+        const their_password = document.getElementById('their_password').value;
-+        const confirm_their_password = document.getElementById('confirm_their_password').value;
-+        const node_user_creation_data = {
-+            nodeName: nodeName,
-+            username: their_username,
-+            password: their_password,
-+            confirm_password: confirm_their_password
-+        };
-+        
-+
-+        fetch('{% url "distribution:remote-node-user-list-api" %}', {
-+            method: 'POST',
-+            headers: {
-+                'Content-Type': 'application/json',
-+                'X-CSRFToken': '{{ csrf_token }}'
-+            },
-+            body: JSON.stringify(node_user_creation_data)
-+        }).then(response => {
-+            if (response.ok) {
-+                fetch('{% url "distribution:remote-node-list-api" %}', {
-+                    method: 'POST',
-+                    headers: {
-+                        'Content-Type': 'application/json',
-+                        'X-CSRFToken': '{{ csrf_token }}'
-+                    },
-+                    body: JSON.stringify(node_creation_data)
-+                }).then(response => {
-+                    if (response.ok) {
-+                        window.location.href = '{% url "distribution:admin-dash" %}';
-+                    } else {
-+                        alert('Failed to create remote node');
-+                    }
-+                });
-+            } else {
-+                alert('Failed to create remote node user');
-+            }
-+        });
-+    }
-+</script>
-+
-+{% endblock %}
-\ No newline at end of file
-diff --git a/distribution/templates/distribution/base.html b/distribution/templates/distribution/base.html
-index a81a94a..80897e7 100644
---- a/distribution/templates/distribution/base.html
-+++ b/distribution/templates/distribution/base.html
-@@ -49,7 +49,7 @@
-             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
-         {% endif %}
-         {% if user.is_authenticated and user.is_staff %}
--          <a href="{% url 'distribution:image-upload-page' %}" class="admin-link">Admin</a>
-+          <a href="{% url 'distribution:admin-dash' %}" class="admin-link">Admin</a>
-         {% endif %}
++<!-- Shared Modal -->
++<div class="modal-overlay" id="modal-overlay">
++    <div class="modal-box" style="max-width: 480px; width: 92%;">
++        <h3 id="modal-title" style="margin-top: 0; margin-bottom: var(--space-4);"></h3>
++        <div id="modal-body" class="form-container" style="max-width: 100%;"></div>
++        <div class="modal-actions">
++            <button class="btn btn-muted" onclick="closeModal()">Cancel</button>
++            <button class="btn" id="modal-confirm-btn">Confirm</button>
++        </div>
+     </div>
+ </div>
  
-         <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>
-diff --git a/distribution/urls.py b/distribution/urls.py
-index f810697..da80558 100644
---- a/distribution/urls.py
-+++ b/distribution/urls.py
-@@ -88,6 +88,19 @@ urlpatterns = [
-     # ======== SEARCH APIS ========
-     path('api/search/', api.search_users, name='search'),
+ <script type="module">
+     import { showToast } from "../../../static/distribution/js/utils.js";
  
-+    # ======== REMOTE-NODE VIEWS ========
-+    path('admin/remotes/<str:nodeName>/edit/', views.edit_remote_node_view, name='edit-remote-node'),
-+    path('admin/remotes/create/', views.create_remote_node_view, name='create-remote-node'),
+-    window.deleteRemoteNode = function(username) {
+-        fetch(`/admin/remotes/users/${encodeURIComponent(username)}/`, {
+-            method: 'DELETE',
+-            headers: {
+-                'Content-Type': 'application/json',
+-                'X-CSRFToken': '{{ csrf_token }}'
+-            }
+-        }).then(response => {
+-            if (response.ok) {
+-                window.location.href = '{% url "distribution:admin-dash" %}';
+-            } else {
+-                showToast('Failed to delete remote node');
+-            }
++    const csrfToken = '{{ csrf_token }}';
 +
-+    # ======== REMOTE-NODE APIS ========
-+    path('admin/remotes/', api.remote_node_list_api, name='remote-node-list-api'),
-+    path('admin/remotes/users/', api.node_user_list_api, name='node-user-list-api'),
-+    path('admin/remotes/users/<str:username>/', api.node_user_detail_api, name='node-user-detail-api'),
-+    path('admin/remotes/<str:nodeName>/', api.remote_node_detail_api, name='remote-node-detail-api'), 
-+    
-+    # ======== ADMIN VIEWS ========
-+    path('admin/dash/', views.admin_dash_view, name='admin-dash'),
++    function openModal(title, bodyHTML, confirmLabel, confirmFn, danger) {
++        document.getElementById('modal-title').textContent = title;
++        document.getElementById('modal-body').innerHTML = bodyHTML;
++        const btn = document.getElementById('modal-confirm-btn');
++        btn.textContent = confirmLabel;
++        btn.className = danger ? 'btn btn-danger' : 'btn';
++        btn.onclick = confirmFn;
++        const overlay = document.getElementById('modal-overlay');
++        overlay.style.display = 'flex';
++        // Focus first input if present
++        const first = overlay.querySelector('input');
++        if (first) setTimeout(() => first.focus(), 50);
++    }
 +
-     # ======== FQID APIS (has to be last since <path:> is greedy and takes everything, and urls are evaluated top down) ========
-     path('api/entries/<path:entry_fqid>/comments/', api.fqid_entry_comments_api, name='fqid-entry-comments-api'),
-     path('api/entries/<path:entry_fqid>/likes/', api.fqid_entry_likes_api, name='fqid-entry-likes-api'),
-diff --git a/distribution/views/__init__.py b/distribution/views/__init__.py
-index 88fa0ce..675196d 100644
---- a/distribution/views/__init__.py
-+++ b/distribution/views/__init__.py
-@@ -3,3 +3,4 @@ from .content_views import *
- from .entry_views import *
- from .image_views import *
- from .profile_views import *
-+from .admin_views import *
++    window.closeModal = function() {
++        document.getElementById('modal-overlay').style.display = 'none';
++    }
++
++    document.getElementById('modal-overlay').addEventListener('click', function(e) {
++        if (e.target === this) closeModal();
++    });
++
++    // ---- CREATE NODE ----
++    window.openCreateNodeModal = function(linkedUsername) {
++        const linkedNote = linkedUsername
++            ? `<div style="color: var(--text-muted); font-size: var(--text-sm);">Will be linked to existing user: <strong>${linkedUsername}</strong></div>`
++            : '';
++        const body = `
++            <div class="form-group"><label>Node Name</label><input id="m-nodeName" type="text" placeholder="e.g. team7"></div>
++            <div class="form-group"><label>Host</label><input id="m-host" type="text" placeholder="https://their-node.example.com"></div>
++            <div class="form-group"><label>Username (ours on their API)</label><input id="m-username" type="text"></div>
++            <div class="form-group"><label>Password</label><input id="m-password" type="password"></div>
++            <div class="form-group"><label>Confirm Password</label><input id="m-confirm_password" type="password"></div>
++            ${linkedNote}`;
++        openModal('Create Remote Node', body, 'Create', () => submitCreateNode(linkedUsername), false);
++    }
++
++    async function submitCreateNode(linkedUsername) {
++        const data = {
++            nodeName: document.getElementById('m-nodeName').value,
++            host: document.getElementById('m-host').value,
++            username: document.getElementById('m-username').value,
++            password: document.getElementById('m-password').value,
++            confirm_password: document.getElementById('m-confirm_password').value,
++        };
++        if (linkedUsername) data.nodeUser = linkedUsername;
++        const res = await fetch('/admin/remotes/', {
++            method: 'POST',
++            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
++            body: JSON.stringify(data)
++        });
++        if (res.ok) {
++            window.location.reload();
++        } else {
++            const err = await res.json().catch(() => ({}));
++            showToast(err.error || 'Failed to create remote node');
++        }
++    }
++
++    // ---- EDIT NODE ----
++    window.openEditNodeModal = function(btn) {
++        const nodeName = btn.dataset.nodename;
++        const host = btn.dataset.host;
++        const username = btn.dataset.username;
++        const body = `
++            <div class="form-group"><label>Host</label><input id="m-host" type="text" value="${host}"></div>
++            <div class="form-group"><label>Username (ours on their API)</label><input id="m-username" type="text" value="${username}"></div>
++            <div class="form-group"><label>New Password (leave blank to keep)</label><input id="m-password" type="password"></div>
++            <div class="form-group"><label>Confirm Password</label><input id="m-confirm_password" type="password"></div>`;
++        openModal(`Edit Node: ${nodeName}`, body, 'Save', () => submitEditNode(nodeName), false);
++    }
++
++    async function submitEditNode(nodeName) {
++        const data = {};
++        const host = document.getElementById('m-host').value;
++        const username = document.getElementById('m-username').value;
++        const password = document.getElementById('m-password').value;
++        const confirm = document.getElementById('m-confirm_password').value;
++        if (host) data.host = host;
++        if (username) data.username = username;
++        if (password) { data.password = password; data.confirm_password = confirm; }
++        const res = await fetch(`/admin/remotes/${encodeURIComponent(nodeName)}/`, {
++            method: 'PUT',
++            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
++            body: JSON.stringify(data)
++        });
++        if (res.ok) {
++            window.location.reload();
++        } else {
++            const err = await res.json().catch(() => ({}));
++            showToast(err.error || 'Failed to update remote node');
++        }
++    }
++
++    // ---- DELETE NODE ----
++    window.openDeleteNodeModal = function(btn) {
++        const nodeName = btn.dataset.nodename;
++        openModal(
++            'Delete Remote Node',
++            `<p>Delete <strong>${nodeName}</strong>? This will also remove all associated remote authors.</p>`,
++            'Delete',
++            async () => {
++                const res = await fetch(`/admin/remotes/${encodeURIComponent(nodeName)}/`, {
++                    method: 'DELETE',
++                    headers: { 'X-CSRFToken': csrfToken }
++                });
++                if (res.ok) { window.location.reload(); }
++                else { showToast('Failed to delete remote node'); }
++            },
++            true
++        );
++    }
++
++    // ---- CREATE USER ----
++    window.openCreateUserModal = function(nodeName) {
++        const linkedNote = nodeName
++            ? `<div style="color: var(--text-muted); font-size: var(--text-sm);">Will be linked to node: <strong>${nodeName}</strong></div>`
++            : '';
++        const body = `
++            <div class="form-group"><label>Username</label><input id="m-username" type="text"></div>
++            <div class="form-group"><label>Password</label><input id="m-password" type="password"></div>
++            <div class="form-group"><label>Confirm Password</label><input id="m-confirm_password" type="password"></div>
++            ${linkedNote}`;
++        openModal('Create Inbound User', body, 'Create', () => submitCreateUser(nodeName), false);
++    }
++
++    async function submitCreateUser(nodeName) {
++        const data = {
++            username: document.getElementById('m-username').value,
++            password: document.getElementById('m-password').value,
++            confirm_password: document.getElementById('m-confirm_password').value,
++        };
++        if (nodeName) data.nodeName = nodeName;
++        const res = await fetch('/admin/remotes/users/', {
++            method: 'POST',
++            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
++            body: JSON.stringify(data)
+         });
++        if (res.ok) {
++            window.location.reload();
++        } else {
++            const err = await res.json().catch(() => ({}));
++            showToast(err.error || 'Failed to create user');
++        }
++    }
++
++    // ---- EDIT USER ----
++    window.openEditUserModal = function(btn) {
++        const username = btn.dataset.username;
++        const body = `
++            <div class="form-group"><label>New Username</label><input id="m-username" type="text" value="${username}"></div>
++            <div class="form-group"><label>New Password (required)</label><input id="m-password" type="password"></div>`;
++        openModal(`Edit User: ${username}`, body, 'Save', () => submitEditUser(username), false);
++    }
++
++    async function submitEditUser(oldUsername) {
++        const data = {
++            username: document.getElementById('m-username').value,
++            password: document.getElementById('m-password').value,
++        };
++        const res = await fetch(`/admin/remotes/users/${encodeURIComponent(oldUsername)}/`, {
++            method: 'PUT',
++            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
++            body: JSON.stringify(data)
++        });
++        if (res.ok) {
++            window.location.reload();
++        } else {
++            const err = await res.json().catch(() => ({}));
++            showToast(err.error || 'Failed to update user');
++        }
++    }
++
++    // ---- DELETE USER ----
++    window.openDeleteUserModal = function(btn) {
++        const username = btn.dataset.username;
++        openModal(
++            'Delete User',
++            `<p>Delete user <strong>${username}</strong>?</p>`,
++            'Delete',
++            async () => {
++                const res = await fetch(`/admin/remotes/users/${encodeURIComponent(username)}/`, {
++                    method: 'DELETE',
++                    headers: { 'X-CSRFToken': csrfToken }
++                });
++                if (res.ok) { window.location.reload(); }
++                else { showToast('Failed to delete user'); }
++            },
++            true
++        );
+     }
+ </script>
+-{% endblock %}
 \ No newline at end of file
++{% endblock %}
 diff --git a/distribution/views/admin_views.py b/distribution/views/admin_views.py
-new file mode 100644
-index 0000000..e1d2118
---- /dev/null
+index e1d2118..f205e14 100644
+--- a/distribution/views/admin_views.py
 +++ b/distribution/views/admin_views.py
-@@ -0,0 +1,43 @@
-+from django.http import Http404, HttpResponseForbidden, HttpResponse
-+from django.shortcuts import render, redirect, get_object_or_404
-+from django.contrib.auth.decorators import login_required, user_passes_test
-+from django.contrib import messages
-+from django.db.models import Q
-+from django.contrib.contenttypes.models import ContentType
-+import requests, base64
-+
-+from drf_spectacular.utils import extend_schema, inline_serializer
-+from drf_spectacular.types import OpenApiTypes
-+
-+from rest_framework.decorators import api_view, parser_classes, permission_classes, authentication_classes
-+from rest_framework.authentication import BasicAuthentication, SessionAuthentication
-+from rest_framework.response import Response
-+from rest_framework.parsers import MultiPartParser, FormParser
-+from rest_framework.permissions import IsAuthenticated
-+from rest_framework import serializers as drf_serializers
-+
-+from commonmark import commonmark
-+from urllib.parse import unquote
-+
-+from ..forms import AuthorRegistrationForm, EntryForm
-+from ..classes.models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
-+from ..classes.serializers import AuthorSerializer, AuthorProfileSerializer, EntrySerializer, CommentSerializer, LikeSerializer, FollowRequestSerializer, NotificationSerializer, HostedImageSerializer
-+from ..external_api import sync_github_activity
-+from ..helpers.utils import *
-+
-+@login_required(login_url='/login/')
-+@user_passes_test(lambda u: u.is_staff)
-+def admin_dash_view(request):
-+    return render(request, 'distribution/admin/admin_dash.html', {
-+        'nodes': RemoteNode.objects.all(),
-+    })
-+
-+@login_required(login_url='/login/')
-+@user_passes_test(lambda u: u.is_staff)
-+def edit_remote_node_view(request, nodeName):
-+    return render(request, 'distribution/admin/node_update.html')
-+
-+@login_required(login_url='/login/')
-+@user_passes_test(lambda u: u.is_staff)
-+def create_remote_node_view(request):
-+    return render(request, 'distribution/admin/node_creation.html')
-diff --git a/socialdistribution/urls.py b/socialdistribution/urls.py
-index 0fef1f2..8cf5ddb 100644
---- a/socialdistribution/urls.py
-+++ b/socialdistribution/urls.py
-@@ -20,8 +20,8 @@ from django.conf import settings
- from django.conf.urls.static import static
+@@ -5,6 +5,7 @@ from django.contrib import messages
+ from django.db.models import Q
+ from django.contrib.contenttypes.models import ContentType
+ import requests, base64
++from django.contrib.auth.models import User
  
- urlpatterns = [
--    path('admin/', admin.site.urls),
-     path('', include('distribution.urls')),
-+    path('admin/', admin.site.urls),
- ]
+ from drf_spectacular.utils import extend_schema, inline_serializer
+ from drf_spectacular.types import OpenApiTypes
+@@ -28,8 +29,11 @@ from ..helpers.utils import *
+ @login_required(login_url='/login/')
+ @user_passes_test(lambda u: u.is_staff)
+ def admin_dash_view(request):
++    nodes = RemoteNode.objects.all().select_related('nodeUser')
++    orphan_users = User.objects.filter(author__isnull=True, remotenode__isnull=True, is_staff=False)
+     return render(request, 'distribution/admin/admin_dash.html', {
+-        'nodes': RemoteNode.objects.all(),
++        'nodes': nodes,
++        'orphan_users': orphan_users,
+     })
  
- if settings.DEBUG:
+ @login_required(login_url='/login/')

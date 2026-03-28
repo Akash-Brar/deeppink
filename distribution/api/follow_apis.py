@@ -208,6 +208,7 @@ def following_api(request, author_serial, foreign_author_fqid):
             if not result:
                 author.following.remove(foreign_author)
                 return Response({"error": "Remote node unavailable"}, status=502)
+            follow_request.save()   # only save if we successfully got a response
         else:
             follow_request.save()
             Notification.objects.create(recipient=foreign_author, content=follow_request)

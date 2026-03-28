@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.http import Http404, HttpResponseForbidden, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -14,7 +15,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
@@ -36,29 +37,43 @@ from urllib.parse import unquote
         'username': drf_serializers.CharField(max_length=150),
         'password': drf_serializers.CharField(max_length=150),
         'confirm_password': drf_serializers.CharField(max_length=150),
+        'nodeUser': drf_serializers.CharField(max_length=500),  # This is the username, don't need the entire user obvi
     }
 ), description="Update an existing remote node, with host, username, and password.")
 @extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node at the given host. This also deletes all associated users and authors.")
 @api_view(['GET', 'PUT', 'DELETE'])
-@user_passes_test(lambda u: u.is_staff)
-@login_required(login_url='/login')
+@permission_classes([IsAdminUser])
 def remote_node_detail_api(request, nodeName):
     nodeName = unquote(nodeName)
     if request.method == 'GET':
         node = get_object_or_404(RemoteNode, nodeName=nodeName)
-        return Response(serialize(node))
+        return Response(serialize(node), status=200)
     elif request.method == 'PUT':
-        if request.data['password'] != request.data['confirm_password']:
-            return Response({'error': 'Passwords do not match'}, status=400)
-        node = get_object_or_404(RemoteNode, nodeName=nodeName)
-        if request.data['host']:
-            node.host = request.data['host']
-        if request.data['username']:
-            node.username = request.data['username']
-        if request.data['password']:
-            node.password = request.data['password']
-        node.save()
-        return Response(serialize(node))
+        try:
+            if request.data.get('password', None) != request.data.get('confirm_password', None):
+                return Response({'error': 'Passwords do not match'}, status=400)
+            node = get_object_or_404(RemoteNode, nodeName=nodeName)
+            if request.data.get('host', None):
+                node.host = request.data.get('host', None)
+            if request.data.get('username', None):
+                node.username = request.data.get('username', None)
+            if request.data.get('password', None):
+                node.password = request.data.get('password', None)
+            nodeUserUsername = request.data.get('nodeUser', None)
+            if nodeUserUsername:
+                nodeUser = User.objects.filter(username=nodeUserUsername).first()
+                if not nodeUser:
+                    return Response({'error': f'No user exists with the username {nodeUserUsername}'}, status=404)
+                node.nodeUser = nodeUser
+            node.save()
+            return Response(serialize(node), status=200)
+        except IntegrityError as e:
+            print(str(e))
+            return Response({'error': f'{str(e)}'}, status=400)
+        except Exception as e:
+            print(str(e))
+            return Response({'error': str(e)}, status=500)
+
     elif request.method == 'DELETE':
         node = get_object_or_404(RemoteNode, nodeName=nodeName)
         node.delete()
@@ -73,15 +88,15 @@ def remote_node_detail_api(request, nodeName):
         'username': drf_serializers.CharField(max_length=150),
         'password': drf_serializers.CharField(max_length=150),
         'confirm_password': drf_serializers.CharField(max_length=150),
+        'nodeUser': drf_serializers.CharField(max_length=500),  # Again, just the username
     }
-), description="Add a new remote node, with host, username, and password.")
+), description="Add a new remote node, with host, username, password, and optionally a node user account for incoming requests from the foreign node.")
 @api_view(['GET', 'POST'])
-@user_passes_test(lambda u: u.is_staff)
-@login_required(login_url='/login')
+@permission_classes([IsAdminUser])
 def remote_node_list_api(request):
     if request.method == 'GET':
         nodes = RemoteNode.objects.all()
-        return Response(serialize(nodes, many=True))
+        return Response(serialize(nodes, many=True), status=200)
     elif request.method == 'POST':
         if request.data['password'] != request.data['confirm_password']:
             return Response({'error': 'Passwords do not match'}, status=400)
@@ -89,8 +104,15 @@ def remote_node_list_api(request):
             return Response({'error': 'Node name already exists'}, status=400)
         if RemoteNode.objects.filter(host=request.data['host']).exists():
             return Response({'error': 'Host already exists'}, status=400)
+        nodeUserUsername = request.data.pop('nodeUser', None)
         serializer = RemoteNodeSerializer(data=request.data)
         if serializer.is_valid():
+            if nodeUserUsername:
+                nodeUser = User.objects.filter(username=nodeUserUsername).first()
+                if not nodeUser:
+                    return Response({'error': f'No user exists with the username {nodeUserUsername}'}, status=404)
+                serializer.save(nodeUser=nodeUser)
+                return Response(serializer.data, status=201)    # Since we don't wanna double save
             serializer.save()
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
@@ -114,23 +136,26 @@ def remote_node_list_api(request):
     }
 ), description="Add a new remote node user account.")
 @api_view(['GET', 'POST'])
-@user_passes_test(lambda u: u.is_staff)
-@login_required(login_url='/login')
+@permission_classes([IsAdminUser])
 def node_user_list_api(request):
     if request.method == 'GET':
-        users = User.objects.all()
-        return Response(serialize(users, many=True))
+        # Since we wanna show all Users that are possible remote users, we show all without authors
+        # Since a user isn't created until someone signs up, we should never have a user without an author that isn't either an admin account or a remote node
+        users = User.objects.filter(author__isnull=True)
+        return Response(serialize(users, many=True), status=200)
     elif request.method == 'POST':
 
         if request.data['password'] != request.data['confirm_password']:
             return Response({'error': 'Passwords do not match'}, status=400)
         
-        node = get_object_or_404(RemoteNode, nodeName=request.data['nodeName'])
+        nodeName = request.data.get('nodeName')
+        node = RemoteNode.objects.filter(nodeName=nodeName).first() if nodeName else None
 
         # Create the user and save it to the remote node
         new_user = User.objects.create_user(username=request.data['username'], password=request.data['password'])
-        node.nodeUser = new_user
-        node.save()
+        if node:
+            node.nodeUser = new_user
+            node.save()
         
         return Response(serialize(new_user), status=201)
 
@@ -143,8 +168,7 @@ def node_user_list_api(request):
 ), description="Update an existing remote node user account.")
 @extend_schema(methods=['DELETE'], request=None, description="Deletes the remote node user account.")
 @api_view(['PUT', 'DELETE'])
-@user_passes_test(lambda u: u.is_staff)
-@login_required(login_url='/login')
+@permission_classes([IsAdminUser])
 def node_user_detail_api(request, username):
     user = get_object_or_404(User, username=username)
     if request.method == 'PUT':
@@ -160,7 +184,7 @@ def node_user_detail_api(request, username):
             user.username = new_username
         user.save()
         
-        return Response(serialize(user), status=201)
+        return Response(serialize(user), status=200)
     elif request.method == 'DELETE':
         user.delete()
         return Response(status=204)

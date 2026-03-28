@@ -270,7 +270,7 @@ class RemoteNode(models.Model):
     # For identifying hosts in a human readable way
     nodeName = models.CharField(max_length=200, null=False, blank=False, unique=True)
 
-    nodeUser = models.OneToOneField(User, on_delete=models.CASCADE)
+    nodeUser = models.OneToOneField(User, on_delete=models.SET_NULL, null=True, blank=True)
 
     username = models.CharField(max_length=200, blank=False, null=False)
     password = models.CharField(max_length=200, blank=False, null=False)
