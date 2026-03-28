@@ -587,6 +587,107 @@ class LiveSearch extends HTMLElement {
     }
 }
 
+class ConnectionsModal extends HTMLElement {
+    // This component is for showing the followers and following lists on the profile page
+    connectedCallback() {
+        const authorSerial = this.dataset.author_serial;
+        const followersBtnId = this.dataset.followers_btn;
+        const followingBtnId = this.dataset.following_btn;
+
+        this.innerHTML = `
+            <div id="connections-overlay" class="modal-overlay" style="display: none; align-items: center; justify-content: center; z-index: 2000;">
+                <div class="modal-box" style="width: 100%; max-width: 400px; max-height: 70vh; display: flex; flex-direction: column; padding: var(--space-6); background: var(--bg-surface); border-radius: 12px; box-shadow: var(--shadow-lg);">
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--gray-200); padding-bottom: var(--space-3); margin-bottom: var(--space-3);">
+                        <h3 id="connections-title" style="margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--gray-900);">Followers</h3>
+                        <button id="connections-close" style="background: none; border: none; font-size: 1.5rem; color: var(--gray-500); cursor: pointer;">&times;</button>
+                    </div>
+
+                    <div id="connections-list" style="overflow-y: auto; flex-grow: 1; padding-right: var(--space-2);">
+                        <p style="text-align: center; color: var(--gray-400); font-style: italic;">Loading...</p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const modal = this.querySelector("#connections-overlay");
+        const closeBtn = this.querySelector("#connections-close");
+        const listContainer = this.querySelector("#connections-list");
+        const modalTitle = this.querySelector("#connections-title");
+
+        const followersBtn = document.getElementById(followersBtnId);
+        const followingBtn = document.getElementById(followingBtnId);
+
+        const renderUsers = (users, emptyMessage) => {
+            listContainer.innerHTML = ""; 
+            
+            if (!users || users.length === 0) {
+                listContainer.innerHTML = `<p style="text-align: center; color: var(--gray-400); margin-top: var(--space-4);">${emptyMessage}</p>`;
+                return;
+            }
+
+            users.forEach(user => {
+                const link = document.createElement("a");
+                link.href = user.web;
+                link.style.cssText = "display: flex; align-items: center; gap: 12px; padding: 10px; text-decoration: none; color: var(--gray-900); border-bottom: 1px solid var(--gray-200); transition: background 0.2s; border-radius: 8px;";
+                link.onmouseover = () => link.style.background = "var(--gray-100)";
+                link.onmouseout = () => link.style.background = "transparent";
+
+                const avatarHtml = user.profileImage 
+                    ? `<img src="${user.profileImage}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover;">`
+                    : `<div style="width: 40px; height: 40px; border-radius: 50%; background: var(--pink-muted); color: var(--pink); display: flex; align-items: center; justify-content: center; font-weight: bold;">${user.displayName.charAt(0).toUpperCase()}</div>`;
+
+                link.innerHTML = `
+                    ${avatarHtml}
+                    <span style="font-weight: 600; font-size: 0.95rem;">${user.displayName}</span>
+                `;
+                listContainer.appendChild(link);
+            });
+        };
+
+        // Event Listeners for the buttons
+        if (followersBtn) {
+            followersBtn.addEventListener("click", async (e) => {
+                e.preventDefault();
+                modalTitle.textContent = "Followers";
+                listContainer.innerHTML = `<p style="text-align: center; color: var(--gray-400); margin-top: var(--space-4);">Loading...</p>`;
+                modal.style.display = "flex";
+
+                try {
+                    const res = await fetch(`/api/authors/${authorSerial}/followers/`);
+                    const data = await res.json();
+                    renderUsers(data.followers, "No followers yet.");
+                } catch (err) {
+                    listContainer.innerHTML = `<p style="text-align: center; color: var(--danger);">Failed to load followers.</p>`;
+                }
+            });
+        }
+
+        if (followingBtn) {
+            followingBtn.addEventListener("click", async (e) => {
+                e.preventDefault();
+                modalTitle.textContent = "Following";
+                listContainer.innerHTML = `<p style="text-align: center; color: var(--gray-400); margin-top: var(--space-4);">Loading...</p>`;
+                modal.style.display = "flex";
+
+                try {
+                    const res = await fetch(`/api/authors/${authorSerial}/following/`);
+                    const data = await res.json();
+                    renderUsers(data.items, "Not following anyone yet.");
+                } catch (err) {
+                    listContainer.innerHTML = `<p style="text-align: center; color: var(--danger);">Failed to load following.</p>`;
+                }
+            });
+        }
+
+        const closeModal = () => modal.style.display = "none";
+        closeBtn.addEventListener("click", closeModal);
+        modal.addEventListener("click", (e) => {
+            if (e.target === modal) closeModal(); 
+        });
+    }
+}
+
 
 customElements.define("author-name", AuthorName);
 customElements.define("follow-button", FollowButton);
@@ -594,3 +695,4 @@ customElements.define("like-button", LikeButton);
 customElements.define("burger-menu", BurgerMenu);
 customElements.define("comment-section", CommentSection);
 customElements.define("live-search", LiveSearch);
+customElements.define("connections-modal", ConnectionsModal);
