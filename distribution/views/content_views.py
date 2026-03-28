@@ -58,7 +58,7 @@ def stream_view(request):
                 visibility=Entry.Visibility.DELETED
             ).filter(
                 Q(visibility=Entry.Visibility.PUBLIC) |
-                Q(visibility=Entry.Visibility.UNLISTED, author__in=following_authors) |
+                Q(visibility=Entry.Visibility.UNLISTED, inboxes__recipient=current_author, author__in=following_authors) |
                 Q(visibility=Entry.Visibility.FRIENDS, author__in=friend_authors) |
                 Q(author=current_author)
             ).distinct().order_by('-published')
