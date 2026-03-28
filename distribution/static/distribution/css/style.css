@@ -1462,6 +1462,7 @@ h3, h4, p {
 .actions-cell .btn {
     flex: 1;
     justify-content: center;
+}
 .spinner-overlay {
     position: fixed;
     top: 0;
