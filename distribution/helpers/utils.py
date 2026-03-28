@@ -3,9 +3,10 @@ import base64
 from requests.exceptions import RequestException
 from django.db.models.query import QuerySet
 import concurrent.futures
+from django.contrib.auth.models import User 
 from thefuzz import fuzz
 from ..classes.models import RemoteNode, Like, Comment, FollowRequest, Notification, Author, Entry, EntryDelivery, InboxEntry
-from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer
+from ..classes.serializers import LikeSerializer, CommentSerializer, FollowRequestSerializer, NotificationSerializer, AuthorSerializer, EntrySerializer, RemoteNodeSerializer, UserSerializer
 
 CONTENT_SERIALIZER_MAP = {
     Like: LikeSerializer,
@@ -13,7 +14,9 @@ CONTENT_SERIALIZER_MAP = {
     FollowRequest: FollowRequestSerializer,
     Author: AuthorSerializer,
     Notification: NotificationSerializer,
-    Entry: EntrySerializer
+    Entry: EntrySerializer,
+    RemoteNode: RemoteNodeSerializer,
+    User: UserSerializer
 }
 
 def get_serializer(obj, **kwargs):
@@ -36,7 +39,7 @@ class Methods:
 def send(host, target_url, payload=None, method:Methods=Methods.GET):
     try:
         # We are going to need to send out authorization along with the information'
-        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('api'))
+        remote = RemoteNode.objects.get(host=host.rstrip('/').removesuffix('/api'))
 
         if method == Methods.GET:
             response = method(
@@ -136,8 +139,21 @@ def get_author(request, fqid:str=None, author=None, remote=True):
     # Not local try to create from provided dict data
     if author:
         a_serializer = AuthorSerializer(data=author)
-        if a_serializer.is_valid():
-            return a_serializer.save(host=author['host'], web_root=request.build_absolute_uri('/'), remote=remote, fqid=fqid)
+        host = author.get('host', '')
+        if host:
+            host = host.rstrip('/').removesuffix('/api')
+        
+        if a_serializer.is_valid() and not remote:
+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=None, fqid=fqid)
+        elif a_serializer.is_valid() and remote:
+            # We need to know their host if they are remote
+            if not host:
+                return None
+            # If we have a node to store it with we use it, otherwise we don't have a known node, and reject it
+            node = RemoteNode.objects.filter(host=host).first()
+            if not node:
+                return None
+            return a_serializer.save(host=host, web_root=request.build_absolute_uri('/'), remote=remote, node=node, fqid=fqid)
         return None
 
     # If no dict data provided try to fetch from their node using the FQID

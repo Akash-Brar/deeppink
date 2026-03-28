@@ -49,7 +49,7 @@
             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
         {% endif %}
         {% if user.is_authenticated and user.is_staff %}
-          <a href="{% url 'distribution:image-upload-page' %}" class="admin-link">Admin</a>
+          <a href="{% url 'distribution:admin-dash' %}" class="admin-link">Admin</a>
         {% endif %}
 
         <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>

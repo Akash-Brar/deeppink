@@ -88,6 +88,19 @@ urlpatterns = [
     # ======== SEARCH APIS ========
     path('api/search/', api.search_users, name='search'),
 
+    # ======== REMOTE-NODE VIEWS ========
+    path('admin/remotes/<str:nodeName>/edit/', views.edit_remote_node_view, name='edit-remote-node'),
+    path('admin/remotes/create/', views.create_remote_node_view, name='create-remote-node'),
+
+    # ======== REMOTE-NODE APIS ========
+    path('admin/remotes/', api.remote_node_list_api, name='remote-node-list-api'),
+    path('admin/remotes/users/', api.node_user_list_api, name='node-user-list-api'),
+    path('admin/remotes/users/<str:username>/', api.node_user_detail_api, name='node-user-detail-api'),
+    path('admin/remotes/<str:nodeName>/', api.remote_node_detail_api, name='remote-node-detail-api'), 
+    
+    # ======== ADMIN VIEWS ========
+    path('admin/dash/', views.admin_dash_view, name='admin-dash'),
+
     # ======== FQID APIS (has to be last since <path:> is greedy and takes everything, and urls are evaluated top down) ========
     path('api/entries/<path:entry_fqid>/comments/', api.fqid_entry_comments_api, name='fqid-entry-comments-api'),
     path('api/entries/<path:entry_fqid>/likes/', api.fqid_entry_likes_api, name='fqid-entry-likes-api'),

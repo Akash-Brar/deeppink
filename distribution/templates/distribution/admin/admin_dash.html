@@ -1,0 +1,55 @@
+{% extends 'distribution/base.html' %}
+
+{% block content %}
+<div class="container" style="max-width: 1000px;"> <h1>Admin Dashboard</h1>
+    <div style="display: flex; gap: var(--space-4); margin-bottom: var(--space-6);">
+        <button class="btn" onclick="window.location.href='{% url 'distribution:image-upload-page' %}'">Upload Image</button>
+        <button class="btn" onclick="window.location.href='{% url 'distribution:create-remote-node' %}'">Create Remote Node</button>
+    </div>
+    
+    <div>
+        <h2>Remote Nodes</h2>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Host</th>
+                    <th>Username</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for node in nodes %}
+                <tr>
+                    <td>{{ node.host }}</td>
+                    <td>{{ node.username }}</td>
+                    <td class="actions-cell">
+                        <a class="btn btn-muted" href="{% url 'distribution:edit-remote-node' node.nodeName %}">Edit</a>
+                        <button class="btn btn-danger" onclick="deleteRemoteNode('{{ node.nodeUser.username }}')">Delete</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script type="module">
+    import { showToast } from "../../../static/distribution/js/utils.js";
+
+    window.deleteRemoteNode = function(username) {
+        fetch(`/admin/remotes/users/${encodeURIComponent(username)}/`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            }
+        }).then(response => {
+            if (response.ok) {
+                window.location.href = '{% url "distribution:admin-dash" %}';
+            } else {
+                showToast('Failed to delete remote node');
+            }
+        });
+    }
+</script>
+{% endblock %}

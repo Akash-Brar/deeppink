@@ -28,8 +28,11 @@ class Author(models.Model):
     profileImageContentType = models.CharField(max_length=100, blank=True, null=True)
     web = models.URLField(max_length=500, blank=False, null=False)
 
+
     # Make a remote flag that doesn't get serialized so that we can easily tell if this person is remote
     remote = models.BooleanField(null=False, default=False)
+    # If they are remote, store a reference to their node with cascading delete so that removing a node removes all their authors
+    node = models.ForeignKey('RemoteNode', on_delete=models.CASCADE, null=True, blank=True)
 
     # override init so that we can grab web root before we crash if we are passing it in the creation
     def __init__(self, *args, **kwargs):
@@ -43,7 +46,7 @@ class Author(models.Model):
         # Make sure we don't include the "api/" at the end of host for internal use
         if self.host:
             clean_host = self.host.rstrip('/')
-            clean_host.removesuffix('/api')
+            clean_host = clean_host.removesuffix('/api')
             self.host = clean_host
 
         if not self.id:
@@ -262,6 +265,11 @@ class InboxEntry(models.Model):
 
 class RemoteNode(models.Model):
     host = models.URLField(primary_key=True, max_length=500, blank=False, null=False)
+    
+    # For identifying hosts in a human readable way
+    nodeName = models.CharField(max_length=200, null=False, blank=False, unique=True)
+
+    nodeUser = models.OneToOneField(User, on_delete=models.CASCADE)
 
     username = models.CharField(max_length=200, blank=False, null=False)
     password = models.CharField(max_length=200, blank=False, null=False)
@@ -270,7 +278,7 @@ class RemoteNode(models.Model):
         # Try our best to enforce the internal host representation without /api
         if self.host:
             clean_host = self.host.rstrip('/')
-            clean_host.removesuffix('/api')
+            clean_host = clean_host.removesuffix('/api')
             self.host = clean_host
         super().save(*args, **kwargs)
 

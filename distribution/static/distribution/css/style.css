@@ -1370,6 +1370,11 @@ section ul li h4 {
 [data-theme="dark"] .search-placeholder,
 [data-theme="dark"] .search-no-result { color: white; }
 
+[data-theme="light"] .search-input,
+[data-theme="light"] .search-result,
+[data-theme="light"] .search-placeholder,
+[data-theme="light"] .search-no-result { color: black; }
+
 .entry-title,
 .entry-content,
 .entry-description-detail,
@@ -1390,4 +1395,71 @@ h3, h4, p {
 .entry-content pre {
     word-break: break-all;
     overflow-wrap: anywhere;
+}
+
+/* Table Styling */
+.table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background: white;
+    border-radius: var(--border-radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: var(--space-6);
+}
+
+.table th, .table td {
+    padding: var(--space-3) var(--space-4);
+    text-align: left;
+    border: 1px solid var(--gray-200);
+    font-size: var(--text-sm);
+    word-wrap: break-word; /* Stops long strings from breaking the layour */
+}
+
+.table th {
+    background: var(--gray-50);
+    font-weight: var(--font-semi-bold);
+    color: var(--gray-700);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    font-size: var(--text-xs);
+}
+
+.table tr:hover td {
+    background-color: var(--gray-50);
+}
+
+/* make buttons look nice togehter */
+.table td.actions-cell {
+    display: flex;
+    gap: var(--space-2);
+    /* No double border */
+    border-bottom: none; 
+    border-top: none;
+    border-right: none;
+}
+
+[data-theme="dark"] .table {
+    background: var(--bg-surface);
+}
+
+[data-theme="dark"] .table th {
+    background: var(--gray-100);
+    color: var(--gray-400);
+}
+
+[data-theme="dark"] .table th,
+[data-theme="dark"] .table td {
+    border-color: var(--gray-200);
+    color: var(--gray-900);
+}
+
+[data-theme="dark"] .table tr:hover td {
+    background-color: var(--bg-surface-hover);
+}
+
+.actions-cell .btn {
+    flex: 1;
+    justify-content: center;
 }

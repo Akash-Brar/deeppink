@@ -1,7 +1,8 @@
 # serializers here
 from rest_framework import serializers
 from django.core.exceptions import ObjectDoesNotExist
-from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage
+from django.contrib.auth.models import User
+from .models import Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, RemoteNode
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -34,11 +35,23 @@ class AuthorSerializer(serializers.ModelSerializer):
         web_root = validated_data.pop('web_root', None)
         remote = validated_data.pop('remote', False)
         fqid = validated_data.pop('fqid', None)
+        host = validated_data.pop('host', None)
+
         author = Author(**validated_data)
+        
         if fqid:
             author.id = fqid
+            
         author.remote = remote
+        
+        if host:
+            host = host.rstrip('/').removesuffix('/api/')
+            node = RemoteNode.objects.filter(host=host).first()
+            author.node = node
+            author.host = host
+            
         author.save(web_root=web_root)
+        
         return author
 
     def update(self, instance, validated_data):
@@ -301,3 +314,23 @@ class HostedImageSerializer(serializers.ModelSerializer):
         if request is None:
             return f"{obj.id}/content/"
         return request.build_absolute_uri(f"/api/images/{obj.serial}/content/")
+
+class RemoteNodeSerializer(serializers.ModelSerializer):
+    type = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = RemoteNode
+        fields = ['type', 'host', 'nodeName', 'username', 'password']
+    
+    def get_type(self, obj):
+        return "remote_node"
+
+class UserSerializer(serializers.ModelSerializer):
+    type = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = User
+        fields = ['type', 'username', 'password']
+    
+    def get_type(self, obj):
+        return "user"

@@ -1,0 +1,84 @@
+{% extends 'distribution/base.html' %}
+
+{% block content %}
+
+<a href="{% url 'distribution:admin-dash' %}">Back to Admin Dashboard</a>
+<label><b>Authentication for Requests to Their Node</b></label>
+<section id="us-to-them">
+    <label for="host">Host:</label>
+    <input type="text" id="host" name="host">
+    <label for="nodeName">Node Name:</label>
+    <input type="text" id="nodeName" name="nodeName">
+    <label for="our_username">Username:</label>
+    <input type="text" id="our_username" name="our_username">
+    <label for="our_password">Password:</label>
+    <input type="password" id="our_password" name="our_password">
+    <label for="confirm_our_password">Confirm Password:</label>
+    <input type="password" id="confirm_our_password" name="confirm_our_password">
+</section>
+<label><b>Authentication for Requests to Our Node</b></label>
+<section id="them-to-us">
+    <label for="their_username">Username:</label>
+    <input type="text" id="their_username" name="their_username">
+    <label for="their_password">Password:</label>
+    <input type="password" id="their_password" name="their_password">
+    <label for="confirm_their_password">Confirm Password:</label>
+    <input type="password" id="confirm_their_password" name="confirm_their_password">
+</section>
+<button onclick="updateRemoteNode()">Update Remote Node</button>
+<script>
+    function updateRemoteNode() {
+        const nodeName = document.getElementById('nodeName').value;
+        const host = document.getElementById('host').value;
+        const our_username = document.getElementById('our_username').value;
+        const our_password = document.getElementById('our_password').value;
+        const confirm_our_password = document.getElementById('confirm_our_password').value;
+        const node_creation_data = {
+            nodeName: nodeName,
+            host: host,
+            username: our_username,
+            password: our_password,
+            confirm_password: confirm_our_password
+        };
+        const their_username = document.getElementById('their_username').value;
+        const their_password = document.getElementById('their_password').value;
+        const confirm_their_password = document.getElementById('confirm_their_password').value;
+        const node_user_creation_data = {
+            nodeName: nodeName,
+            username: their_username,
+            password: their_password,
+            confirm_password: confirm_their_password
+        };
+        
+
+        fetch('{% url "distribution:remote-node-user-list-api" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify(node_user_creation_data)
+        }).then(response => {
+            if (response.ok) {
+                fetch('{% url "distribution:remote-node-list-api" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify(node_creation_data)
+                }).then(response => {
+                    if (response.ok) {
+                        window.location.href = '{% url "distribution:admin-dash" %}';
+                    } else {
+                        alert('Failed to create remote node');
+                    }
+                });
+            } else {
+                alert('Failed to create remote node user');
+            }
+        });
+    }
+</script>
+
+{% endblock %}

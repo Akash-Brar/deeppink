@@ -6,3 +6,4 @@ from .image_apis import *
 from .inbox_apis import *
 from .like_apis import *
 from .search_apis import *
+from .admin_apis import *
