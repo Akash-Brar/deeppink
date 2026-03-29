@@ -27,7 +27,7 @@
     {{ form.description }}
   </div>
 
-  <div class="form-group" id = "contentGroup">
+  <div class="form-group">
     <label>Content</label>
     {{ form.content }}
     {{ form.content.errors }}
@@ -112,23 +112,22 @@
   document.addEventListener("DOMContentLoaded", function () {
     const contentTypeField = document.querySelector("[name='contentType']");
     const imageGroup = document.getElementById("imageUploadGroup");
-    const contentGroup = document.getElementById("contentGroup");
 
-    function toggleFields() {
-      const selected = contentTypeField.value.toLowerCase();
+    function toggleImageField() {
+      const selected = contentTypeField.value.toLowerCase().trim();
 
-      if (selected.startsWith("image/")) {
+      if (
+        selected.startsWith("image/") 
+      ) {
         imageGroup.style.display = "block";
-        contentGroup.style.display = "none";
       } else {
         imageGroup.style.display = "none";
-        contentGroup.style.display = "block"; 
       }
     }
 
-    toggleFields(); 
+    toggleImageField(); 
 
-    contentTypeField.addEventListener("change", toggleFields);
+    contentTypeField.addEventListener("change", toggleImageField);
   });
 </script>
 {% endblock %}
