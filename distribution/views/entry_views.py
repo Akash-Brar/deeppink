@@ -315,7 +315,7 @@ def edit_entry_view(request, author_serial, entry_serial):
 
             entry.save()
             push_entry_to_followers(entry,prev_visibility)
-            return redirect("distribution:entry-detail-page", author_serial=entry.author.serial, entry_serial=entry.serial)
+            return redirect("distribution:stream")
 
     else:
         initial = {
@@ -325,8 +325,8 @@ def edit_entry_view(request, author_serial, entry_serial):
             "contentType": entry.contentType,
         }
         # For image posts, don't prefill the textarea with base64
-        image_types = [Entry.ContentType.PNG.value, Entry.ContentType.JPEG.value]
-        if entry.contentType.strip() in image_types:
+        
+        if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
             initial["content"] = ""
         else:
             initial["content"] = entry.content
