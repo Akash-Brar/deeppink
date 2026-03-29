@@ -28,6 +28,8 @@
           notifCard?.remove();
         }).catch((error) => {
           console.error("Error PUTing follow response:", error)
+        }).finally(() => {
+          window.hideSpinner?.();
         })
       } else if (action == "reject") {
         fetch(
@@ -45,6 +47,8 @@
           notifCard?.remove();
         }).catch((error) => {
           console.error("Error PUTing follow response:", error)
+        }).finally(() => {
+          window.hideSpinner?.();
         })
       }
     });

@@ -40,6 +40,7 @@ class FollowButton extends HTMLElement {
             });
             if (res.ok) setStatus('Unsend Request');
             else console.error(`Error sending follow request to ${foreign_author_id}. Status: ${res.status}`);
+            window.hideSpinner?.();
         };
 
         const onUnfollow = async () => {
@@ -52,6 +53,7 @@ class FollowButton extends HTMLElement {
                 setStatus(theyFollowUs ? 'Follow Back' : 'Follow');
             }
             else console.error(`Error unfollowing ${foreign_author_id}. Status: ${res.status}`);
+            window.hideSpinner?.();
         };
 
         const onUnsendRequest = async () => {
@@ -67,6 +69,7 @@ class FollowButton extends HTMLElement {
             } else {
                 console.error(`Error unsending follow request to ${foreign_author_id}. Status: ${res.status}`);
             }
+            window.hideSpinner?.();
         };
 
         // Helper to check if we are currently following the profile author person
@@ -110,6 +113,7 @@ class FollowButton extends HTMLElement {
             } else {
                 console.error(`Error accepting follow request from ${foreign_author_id}. Status: ${res.status}`);
             }
+            window.hideSpinner?.();
         };
 
         const onDeny = async () => {
@@ -123,6 +127,7 @@ class FollowButton extends HTMLElement {
             } else {
                 console.error(`Error denying follow request from ${foreign_author_id}. Status: ${res.status}`);
             }
+            window.hideSpinner?.();
         };
 
         this.render = async () => {

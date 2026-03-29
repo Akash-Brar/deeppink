@@ -1144,6 +1144,13 @@ class InboxAPITest(APITestCase):
             content="hi",
             visibility=Entry.Visibility.DELETED,
         )
+
+        self.remote_node = RemoteNode.objects.create(
+            nodeName="RemoteExample",
+            host="http://remote.example",
+            username="remoteuser",
+            password="remotepass"
+        )
     """
     Ensures GET to inbox-api returns 403 if unauthenticated or if trying to access unowned API endpoints when authenticated.
     """
