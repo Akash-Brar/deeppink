@@ -53,8 +53,12 @@ def remote_node_detail_api(request, nodeName):
             if request.data.get('password', None) != request.data.get('confirm_password', None):
                 return Response({'error': 'Passwords do not match'}, status=400)
             node = get_object_or_404(RemoteNode, nodeName=nodeName)
-            if request.data.get('host', None):
-                node.host = request.data.get('host', None)
+            node.delete()   # Since save() just makes another row in the table and nodeName and host are unique, so we need to delete it to properly update it
+
+            new_host = request.data.get('host')
+
+            if new_host:
+                node.host = new_host.rstrip('/').removesuffix('/api')
             if request.data.get('username', None):
                 node.username = request.data.get('username', None)
             if request.data.get('password', None):
@@ -65,7 +69,7 @@ def remote_node_detail_api(request, nodeName):
                 if not nodeUser:
                     return Response({'error': f'No user exists with the username {nodeUserUsername}'}, status=404)
                 node.nodeUser = nodeUser
-            node.save()
+            node.save(force_insert=True)
             return Response(serialize(node), status=200)
         except IntegrityError as e:
             print(str(e))

@@ -32,6 +32,7 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PNG,
     Entry.ContentType.JPEG,]
 
+@extend_schema(methods=['GET'], responses=EntrySerializer, description="Retrieve an entry by its fully-qualified ID (FQID).")
 @api_view(['GET'])
 def fqid_entry_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
@@ -44,6 +45,7 @@ def fqid_entry_api(request, entry_fqid):
 
     return Response(data, status=200)
 
+@extend_schema(methods=['GET'], responses=CommentSerializer, description="Retrieve a specific comment on an entry by comment FQID.")
 @api_view(['GET'])
 def single_entry_comment_api(request, author_serial, entry_serial, comment_fqid):
     author = get_object_or_404(Author, serial=author_serial)
@@ -393,6 +395,15 @@ def entry_detail_api(request, serial):
         return Response(status=204)
 
 
+@extend_schema(
+    methods=['GET'],
+    responses={
+        (200, 'image/png'): OpenApiTypes.BINARY,
+        (200, 'image/jpeg'): OpenApiTypes.BINARY,
+        404: None,
+    },
+    description="Return the raw binary image content for an image entry identified by FQID.",
+)
 @api_view(['GET'])
 def fqid_entry_image_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)

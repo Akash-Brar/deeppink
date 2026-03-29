@@ -32,6 +32,7 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PNG,
     Entry.ContentType.JPEG,]
 
+@extend_schema(methods=['GET'], responses=AuthorSerializer, description="Retrieve an author by their fully-qualified ID (FQID).")
 @api_view(['GET'])
 def fqid_author_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)

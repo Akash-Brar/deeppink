@@ -32,6 +32,7 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PNG,
     Entry.ContentType.JPEG,]
 
+@extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get paginated comments for an entry identified by FQID.")
 @api_view(['GET'])
 def fqid_entry_comments_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
@@ -60,6 +61,7 @@ def fqid_entry_comments_api(request, entry_fqid):
     }, status=200)
 
 
+@extend_schema(methods=['GET'], responses=CommentSerializer(many=True), description="Get paginated comments made by an author identified by FQID.")
 @api_view(['GET'])
 def fqid_author_commented_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
@@ -97,6 +99,7 @@ def fqid_author_commented_api(request, author_fqid):
     })
 
 
+@extend_schema(methods=['GET'], responses=CommentSerializer, description="Retrieve a comment by its fully-qualified ID (FQID).")
 @api_view(['GET'])
 def fqid_commented_api(request, comment_fqid):
     comment = get_object_or_404(Comment, id=comment_fqid)

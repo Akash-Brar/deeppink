@@ -1641,9 +1641,664 @@ class MissingAPIEndpointTests(APITestCase):
 
     def test_entry_image_api(self):
         url = reverse("distribution:entry-image-api", kwargs={
-            "author_serial": self.author1.serial, 
+            "author_serial": self.author1.serial,
             "entry_serial": self.img_entry.serial
         })
         res = self.client.get(url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res["Content-Type"], "image/png")
+
+
+class FQIDAPITests(APITestCase):
+    """Tests for FQID-based endpoints (path: parameters)."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="fqid_u1", password="password123")
+        self.user2 = User.objects.create_user(username="fqid_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="FQID Author 1", web_root="http://testserver/"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="FQID Author 2", web_root="http://testserver/"
+        )
+
+        self.entry = Entry.objects.create(
+            author=self.author1, title="FQID Entry", visibility="PUBLIC",
+            contentType="text/plain", content="body"
+        )
+        self.friends_entry = Entry.objects.create(
+            author=self.author1, title="Friends Entry", visibility="FRIENDS",
+            contentType="text/plain", content="secret"
+        )
+        self.deleted_entry = Entry.objects.create(
+            author=self.author1, title="Deleted Entry", visibility="DELETED",
+            contentType="text/plain", content="gone"
+        )
+        self.img_entry = Entry.objects.create(
+            author=self.author1, title="Image Entry", visibility="PUBLIC",
+            contentType=Entry.ContentType.PNG,
+            content=base64.b64encode(b"fake_image").decode("utf-8")
+        )
+
+        self.comment = Comment.objects.create(
+            author=self.author2, entry=self.entry, comment="Nice post!"
+        )
+        self.like = Like.objects.create(author=self.author2, object_url=self.entry.id)
+
+    # author fiqd stuff
+
+    def test_fqid_author_api_found(self):
+        url = reverse("distribution:fqid-author-api", kwargs={"author_fqid": self.author1.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["id"], self.author1.id)
+
+    def test_fqid_author_api_not_found(self):
+        url = reverse("distribution:fqid-author-api", kwargs={"author_fqid": "http://testserver/api/authors/doesnotexist/"})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # entry fqid stuff
+
+    def test_fqid_entry_api_public(self):
+        url = reverse("distribution:fqid-entry-api", kwargs={"entry_fqid": self.entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["id"], self.entry.id)
+
+    def test_fqid_entry_api_deleted_returns_404(self):
+        url = reverse("distribution:fqid-entry-api", kwargs={"entry_fqid": self.deleted_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_fqid_entry_api_friends_unauthenticated_returns_404(self):
+        url = reverse("distribution:fqid-entry-api", kwargs={"entry_fqid": self.friends_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_fqid_entry_api_friends_as_friend_returns_200(self):
+        # Make them mutual friends
+        self.author1.followers.add(self.author2)
+        self.author2.followers.add(self.author1)
+        self.client.login(username="fqid_u2", password="password123")
+        url = reverse("distribution:fqid-entry-api", kwargs={"entry_fqid": self.friends_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    # image fqid stuff
+
+    def test_fqid_entry_image_api_returns_binary(self):
+        url = reverse("distribution:fqid-entry-image-api", kwargs={"entry_fqid": self.img_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res["Content-Type"], "image/png")
+
+    def test_fqid_entry_image_api_non_image_returns_404(self):
+        url = reverse("distribution:fqid-entry-image-api", kwargs={"entry_fqid": self.entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_fqid_entry_image_api_deleted_returns_404(self):
+        url = reverse("distribution:fqid-entry-image-api", kwargs={"entry_fqid": self.deleted_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # comments fqid stuff
+
+    def test_fqid_entry_comments_api(self):
+        url = reverse("distribution:fqid-entry-comments-api", kwargs={"entry_fqid": self.entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "comments")
+        self.assertEqual(res.data["count"], 1)
+
+    def test_fqid_entry_comments_api_deleted_entry_returns_404(self):
+        url = reverse("distribution:fqid-entry-comments-api", kwargs={"entry_fqid": self.deleted_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_fqid_entry_comments_api_friends_entry_unauthenticated_returns_404(self):
+        url = reverse("distribution:fqid-entry-comments-api", kwargs={"entry_fqid": self.friends_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # author comments stuff
+
+    def test_fqid_author_commented_api(self):
+        url = reverse("distribution:fqid-author-commented-api", kwargs={"author_fqid": self.author2.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "comments")
+        self.assertEqual(res.data["count"], 1)
+
+    # comment fqid stuff
+
+    def test_fqid_commented_api(self):
+        url = reverse("distribution:fqid-commented-api", kwargs={"comment_fqid": self.comment.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "comment")
+
+    def test_fqid_commented_api_comment_on_deleted_entry_returns_404(self):
+        deleted_comment = Comment.objects.create(
+            author=self.author2, entry=self.deleted_entry, comment="On deleted"
+        )
+        url = reverse("distribution:fqid-commented-api", kwargs={"comment_fqid": deleted_comment.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # entyr likes fqid stuff
+
+    def test_fqid_entry_likes_api(self):
+        url = reverse("distribution:fqid-entry-likes-api", kwargs={"entry_fqid": self.entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "likes")
+        self.assertEqual(res.data["count"], 1)
+
+    def test_fqid_entry_likes_api_deleted_entry_returns_404(self):
+        url = reverse("distribution:fqid-entry-likes-api", kwargs={"entry_fqid": self.deleted_entry.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # author likes fqid stuff
+
+    def test_fqid_author_liked_api(self):
+        url = reverse("distribution:fqid-author-liked-api", kwargs={"author_fqid": self.author2.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "likes")
+        self.assertEqual(res.data["count"], 1)
+
+    # fqid like stuff
+
+    def test_fqid_liked_api(self):
+        url = reverse("distribution:fqid-liked-api", kwargs={"like_fqid": self.like.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "like")
+
+    # comment fqid stuff
+
+    def test_single_entry_comment_api(self):
+        url = reverse("distribution:entry-single-comment-api", kwargs={
+            "author_serial": self.author1.serial,
+            "entry_serial": self.entry.serial,
+            "comment_fqid": self.comment.id,
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["type"], "comment")
+
+    def test_single_entry_comment_api_deleted_entry_returns_404(self):
+        deleted_comment = Comment.objects.create(
+            author=self.author2, entry=self.deleted_entry, comment="On deleted"
+        )
+        url = reverse("distribution:entry-single-comment-api", kwargs={
+            "author_serial": self.author1.serial,
+            "entry_serial": self.deleted_entry.serial,
+            "comment_fqid": deleted_comment.id,
+        })
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class FollowResponseAPITests(APITestCase):
+    """Tests for follow_response_api PUT (accept) and DELETE (deny/remove)."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="fr_u1", password="password123")
+        self.user2 = User.objects.create_user(username="fr_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="FR Author 1", web_root="http://testserver/"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="FR Author 2", web_root="http://testserver/"
+        )
+
+        # author2 wants to follow author1 — pending request + ManyToMany relation added by following_api
+        self.follow_request = FollowRequest.objects.create(
+            actor=self.author2, object=self.author1, summary="Wants to follow"
+        )
+        self.author1.followers.add(self.author2)  # simulates following.add() done by following_api PUT
+
+    def _follower_url(self):
+        return reverse("distribution:follower-api", kwargs={
+            "author_serial": self.author1.serial,
+            "foreign_author_fqid": self.author2.id,
+        })
+
+    # accepting
+
+    def test_accept_follow_requires_auth(self):
+        res = self.client.put(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_accept_follow_requires_ownership(self):
+        self.client.login(username="fr_u2", password="password123")
+        res = self.client.put(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_accept_follow_success(self):
+        self.client.login(username="fr_u1", password="password123")
+        res = self.client.put(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # FollowRequest should be deleted after acceptance
+        self.assertFalse(FollowRequest.objects.filter(actor=self.author2, object=self.author1).exists())
+        # author2 should remain a follower
+        self.assertIn(self.author2, self.author1.followers.all())
+        # Notification for the follow request should be deleted
+        ct = ContentType.objects.get_for_model(FollowRequest)
+        self.assertFalse(Notification.objects.filter(recipient=self.author1, content_type=ct).exists())
+
+    def test_accept_follow_no_pending_request_returns_404(self):
+        self.follow_request.delete()
+        self.client.login(username="fr_u1", password="password123")
+        res = self.client.put(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # deny or remove follow
+
+    def test_deny_follow_requires_auth(self):
+        res = self.client.delete(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_deny_follow_requires_ownership(self):
+        self.client.login(username="fr_u2", password="password123")
+        res = self.client.delete(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_deny_pending_follow_request(self):
+        self.client.login(username="fr_u1", password="password123")
+        res = self.client.delete(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # FollowRequest deleted
+        self.assertFalse(FollowRequest.objects.filter(actor=self.author2, object=self.author1).exists())
+        # Follower relationship also removed
+        self.assertNotIn(self.author2, self.author1.followers.all())
+
+    def test_remove_existing_follower(self):
+        # Accept first, then remove
+        self.client.login(username="fr_u1", password="password123")
+        self.client.put(self._follower_url())  # accept
+        # author2 is now a follower with no pending request
+        res = self.client.delete(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertNotIn(self.author2, self.author1.followers.all())
+
+    def test_delete_non_follower_returns_404(self):
+        # Remove the request and the follower relationship
+        self.follow_request.delete()
+        self.author1.followers.remove(self.author2)
+        self.client.login(username="fr_u1", password="password123")
+        res = self.client.delete(self._follower_url())
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class LikeCreateTests(APITestCase):
+    """Tests for liked_list_api POST (creating a like)."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="lc_u1", password="password123")
+        self.user2 = User.objects.create_user(username="lc_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="LC Author 1", web_root="http://testserver/"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="LC Author 2", web_root="http://testserver/"
+        )
+
+        self.public_entry = Entry.objects.create(
+            author=self.author1, title="Likeable Entry", visibility="PUBLIC",
+            contentType="text/plain", content="like me"
+        )
+        self.comment = Comment.objects.create(
+            author=self.author1, entry=self.public_entry, comment="Like this comment"
+        )
+
+    def _liked_url(self, author):
+        return reverse("distribution:liked-list-api", kwargs={"author_serial": author.serial})
+
+    def test_like_requires_auth(self):
+        res = self.client.post(self._liked_url(self.author2), {"object": self.public_entry.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_like_requires_ownership(self):
+        self.client.login(username="lc_u1", password="password123")
+        res = self.client.post(self._liked_url(self.author2), {"object": self.public_entry.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_like_entry_success(self):
+        self.client.login(username="lc_u2", password="password123")
+        res = self.client.post(self._liked_url(self.author2), {"object": self.public_entry.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["type"], "like")
+        self.assertTrue(Like.objects.filter(author=self.author2, object_url=self.public_entry.id).exists())
+
+    def test_like_comment_success(self):
+        self.client.login(username="lc_u2", password="password123")
+        res = self.client.post(self._liked_url(self.author2), {"object": self.comment.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(Like.objects.filter(author=self.author2, object_url=self.comment.id).exists())
+
+    def test_duplicate_like_returns_409(self):
+        self.client.login(username="lc_u2", password="password123")
+        self.client.post(self._liked_url(self.author2), {"object": self.public_entry.id}, format="json")
+        res = self.client.post(self._liked_url(self.author2), {"object": self.public_entry.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+
+    def test_like_missing_object_returns_400(self):
+        self.client.login(username="lc_u2", password="password123")
+        res = self.client.post(self._liked_url(self.author2), {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_like_nonexistent_object_returns_404(self):
+        self.client.login(username="lc_u2", password="password123")
+        res = self.client.post(self._liked_url(self.author2), {"object": "http://testserver/api/authors/x/entries/y"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class CommentCreateTests(APITestCase):
+    """Tests for commented_list_api POST (creating a comment)."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="cc_u1", password="password123")
+        self.user2 = User.objects.create_user(username="cc_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="CC Author 1", web_root="http://testserver/"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="CC Author 2", web_root="http://testserver/"
+        )
+
+        self.public_entry = Entry.objects.create(
+            author=self.author1, title="Commentable Entry", visibility="PUBLIC",
+            contentType="text/plain", content="comment me"
+        )
+
+    def _commented_url(self, author):
+        return reverse("distribution:commented-list-api", kwargs={"author_serial": author.serial})
+
+    def test_comment_requires_auth(self):
+        res = self.client.post(self._commented_url(self.author2), {
+            "comment": "Nice!", "entry": self.public_entry.id
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_comment_entry_success(self):
+        self.client.login(username="cc_u2", password="password123")
+        res = self.client.post(self._commented_url(self.author2), {
+            "comment": "Great post!", "entry": self.public_entry.id
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["type"], "comment")
+        self.assertTrue(Comment.objects.filter(author=self.author2, entry=self.public_entry).exists())
+
+        # Notification should be created for entry author (local)
+        ct = ContentType.objects.get_for_model(Comment)
+        self.assertTrue(Notification.objects.filter(recipient=self.author1, content_type=ct).exists())
+
+    def test_comment_missing_comment_text_returns_400(self):
+        self.client.login(username="cc_u2", password="password123")
+        res = self.client.post(self._commented_url(self.author2), {
+            "entry": self.public_entry.id
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_comment_missing_entry_returns_400(self):
+        self.client.login(username="cc_u2", password="password123")
+        res = self.client.post(self._commented_url(self.author2), {
+            "comment": "Hi!"
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_comment_nonexistent_entry_returns_404(self):
+        self.client.login(username="cc_u2", password="password123")
+        res = self.client.post(self._commented_url(self.author2), {
+            "comment": "Hi!", "entry": "http://testserver/api/authors/x/entries/missing"
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class InboxClearAndDuplicateTests(APITestCase):
+    """Tests for inbox DELETE (clear) and duplicate follow request handling."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="icd_u1", password="password123")
+        self.user2 = User.objects.create_user(username="icd_u2", password="password123")
+
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="ICD Author 1", web_root="http://testserver/"
+        )
+        self.author2 = Author.objects.create(
+            user=self.user2, host="http://testserver/", displayName="ICD Author 2", web_root="http://testserver/"
+        )
+
+        self.entry = Entry.objects.create(
+            author=self.author1, title="Entry", visibility="PUBLIC",
+            contentType="text/plain", content="body"
+        )
+
+        # Pre-create a comment notification so inbox GET has something
+        self.comment = Comment.objects.create(
+            author=self.author2, entry=self.entry, comment="Test"
+        )
+        self.notification = Notification.objects.create(
+            recipient=self.author1, content=self.comment
+        )
+
+    def _inbox_url(self, author):
+        return reverse("distribution:inbox-api", kwargs={"recipient_serial": author.serial})
+
+    # GET
+
+    def test_inbox_get_returns_notifications(self):
+        self.client.login(username="icd_u1", password="password123")
+        res = self.client.get(self._inbox_url(self.author1))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(res.data, list)
+        self.assertGreaterEqual(len(res.data), 1)
+
+    def test_inbox_get_excludes_entry_notifications(self):
+        # InboxEntry objects should not appear in the GET response since they use the InboxEntry
+        InboxEntry.objects.create(recipient=self.author1, entry=self.entry)
+        self.client.login(username="icd_u1", password="password123")
+        res = self.client.get(self._inbox_url(self.author1))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        for notif in res.data:
+            self.assertNotEqual(notif.get("type"), "entry")
+
+    # clear the inbox
+
+    def test_inbox_delete_requires_auth(self):
+        res = self.client.delete(self._inbox_url(self.author1))
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_inbox_delete_requires_ownership(self):
+        self.client.login(username="icd_u2", password="password123")
+        res = self.client.delete(self._inbox_url(self.author1))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_inbox_delete_clears_notifications(self):
+        self.client.login(username="icd_u1", password="password123")
+        res = self.client.delete(self._inbox_url(self.author1))
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(Notification.objects.filter(recipient=self.author1).count(), 0)
+
+    # duplicate follow requet
+
+    def test_duplicate_follow_request_to_inbox_returns_201_not_duplicate(self):
+        """Sending the same follow twice should return 201 with the existing notification, not create a duplicate."""
+        payload = {
+            "type": "follow",
+            "summary": "Wants to follow",
+            "actor": {
+                "type": "author",
+                "id": self.author2.id,
+                "host": self.author2.host,
+                "displayName": self.author2.displayName,
+                "github": self.author2.github or "",
+                "profileImage": None,
+                "web": self.author2.web,
+            },
+            "object": {
+                "type": "author",
+                "id": self.author1.id,
+                "host": self.author1.host,
+                "displayName": self.author1.displayName,
+                "github": self.author1.github or "",
+                "profileImage": None,
+                "web": self.author1.web,
+            },
+        }
+
+        url = self._inbox_url(self.author1)
+        res1 = self.client.post(url, data=payload, format="json")
+        self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
+
+        follow_count_after_first = FollowRequest.objects.filter(actor=self.author2, object=self.author1).count()
+
+        res2 = self.client.post(url, data=payload, format="json")
+        self.assertEqual(res2.status_code, status.HTTP_201_CREATED)
+
+        # no duplicate should be created
+        self.assertEqual(
+            FollowRequest.objects.filter(actor=self.author2, object=self.author1).count(),
+            follow_count_after_first,
+        )
+
+
+class SearchAPITests(APITestCase):
+    """Tests for the search_users endpoint."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user(username="search_u1", password="password123")
+        self.author1 = Author.objects.create(
+            user=self.user1, host="http://testserver/", displayName="Unique Searchable Name", web_root="http://testserver/"
+        )
+
+    def test_search_with_query_returns_results(self):
+        url = reverse("distribution:search")
+        res = self.client.get(url, {"q": "Unique Searchable"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("results", res.data)
+        names = [r["displayName"] for r in res.data["results"]]
+        self.assertIn("Unique Searchable Name", names)
+
+    def test_search_empty_query_returns_empty(self):
+        url = reverse("distribution:search")
+        res = self.client.get(url, {"q": ""})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["results"], [])
+
+    def test_search_no_query_param_returns_empty(self):
+        url = reverse("distribution:search")
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["results"], [])
+
+
+class AdminAPITests(APITestCase):
+    """Tests for remote node and node user admin APIs."""
+
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(username="admin_adm", password="adminpass123")
+        self.regular_user = User.objects.create_user(username="admin_reg", password="password123")
+
+        self.node = RemoteNode.objects.create(
+            nodeName="TestNode",
+            host="http://remote-test.example/",
+            username="nodeuser",
+            password="nodepass"
+        )
+        self.node_user = User.objects.create_user(username="node_test_user", password="npass123")
+
+    # list remote nodes
+
+    def test_remote_node_list_requires_admin(self):
+        res = self.client.get(reverse("distribution:remote-node-list-api"))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.login(username="admin_reg", password="password123")
+        res = self.client.get(reverse("distribution:remote-node-list-api"))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_remote_node_list_returns_nodes_for_admin(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        res = self.client.get(reverse("distribution:remote-node-list-api"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    # remote node detail
+
+    def test_remote_node_detail_get(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:remote-node-detail-api", kwargs={"nodeName": self.node.nodeName})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["nodeName"], "TestNode")
+
+    def test_remote_node_detail_put_updates_host(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:remote-node-detail-api", kwargs={"nodeName": self.node.nodeName})
+        res = self.client.put(url, {
+            "host": "http://new-host.example/",
+            "username": "newuser",
+            "password": "newpass",
+            "confirm_password": "newpass",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # Since we can't refresh since we changed the host which is the PK
+        self.node = RemoteNode.objects.filter(nodeName="TestNode").first()
+        self.assertEqual(self.node.host, "http://new-host.example") # Interanlly we usually represent without the trailing slash
+
+    def test_remote_node_detail_put_password_mismatch_returns_400(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:remote-node-detail-api", kwargs={"nodeName": self.node.nodeName})
+        res = self.client.put(url, {
+            "password": "abc",
+            "confirm_password": "xyz",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_remote_node_detail_delete(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:remote-node-detail-api", kwargs={"nodeName": self.node.nodeName})
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(RemoteNode.objects.filter(nodeName="TestNode").exists())
+
+    # list node user list
+
+    def test_node_user_list_requires_admin(self):
+        res = self.client.get(reverse("distribution:node-user-list-api"))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_node_user_list_returns_users_for_admin(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        res = self.client.get(reverse("distribution:node-user-list-api"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    # node user details
+
+    def test_node_user_detail_put_updates_password(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:node-user-detail-api", kwargs={"username": self.node_user.username})
+        res = self.client.put(url, {"password": "newpassword456"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_node_user_detail_put_missing_password_returns_400(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:node-user-detail-api", kwargs={"username": self.node_user.username})
+        res = self.client.put(url, {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_node_user_detail_delete(self):
+        self.client.login(username="admin_adm", password="adminpass123")
+        url = reverse("distribution:node-user-detail-api", kwargs={"username": self.node_user.username})
+        res = self.client.delete(url)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(User.objects.filter(username="node_test_user").exists())

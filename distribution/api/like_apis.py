@@ -34,6 +34,7 @@ ALLOWED_CONTENT_TYPES = [
 
 
 
+@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get paginated likes for an entry identified by FQID.")
 @api_view(['GET'])
 def fqid_entry_likes_api(request, entry_fqid):
     entry = get_object_or_404(Entry, id=entry_fqid)
@@ -61,6 +62,7 @@ def fqid_entry_likes_api(request, entry_fqid):
         'src': src,
     }, status=200)
 
+@extend_schema(methods=['GET'], responses=LikeSerializer(many=True), description="Get paginated likes made by an author identified by FQID.")
 @api_view(['GET'])
 def fqid_author_liked_api(request, author_fqid):
     author = get_object_or_404(Author, id=author_fqid)
@@ -85,6 +87,7 @@ def fqid_author_liked_api(request, author_fqid):
         'src': src
     })
 
+@extend_schema(methods=['GET'], responses=LikeSerializer, description="Retrieve a like by its fully-qualified ID (FQID).")
 @api_view(['GET'])
 def fqid_liked_api(request, like_fqid):
     like = get_object_or_404(Like, id=like_fqid)
