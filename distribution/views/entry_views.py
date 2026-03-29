@@ -325,7 +325,8 @@ def edit_entry_view(request, author_serial, entry_serial):
             "contentType": entry.contentType,
         }
         # For image posts, don't prefill the textarea with base64
-        if entry.contentType in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+        image_types = [Entry.ContentType.PNG.value, Entry.ContentType.JPEG.value]
+        if entry.contentType.strip() in image_types:
             initial["content"] = ""
         else:
             initial["content"] = entry.content
