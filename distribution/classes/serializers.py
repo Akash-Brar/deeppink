@@ -88,8 +88,7 @@ class EntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = Entry
         fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 
-                    'content', 'author', 'comments', 'likes', 'published', 'visibility',
-                    'image_base64', 'image_content_type']
+                  'content', 'author', 'comments', 'likes', 'published', 'visibility']
         read_only_fields = ['id', 'published', 'author']
     
     def get_type(self, obj):
