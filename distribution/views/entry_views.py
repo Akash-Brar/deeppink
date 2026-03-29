@@ -41,9 +41,10 @@ def entry_detail_page(request, author_serial, entry_serial):
     if not can_view_entry(request.user, entry):
         raise Http404("Entry not found.")
 
-    rendered_content = entry.content
     if entry.contentType == "text/markdown":
-        rendered_content = commonmark(entry.content)
+        entry.rendered_content = commonmark(entry.content)
+    else:
+        entry.rendered_content = entry.content
 
     author_url = author.web
     author_id = author.id
@@ -51,7 +52,6 @@ def entry_detail_page(request, author_serial, entry_serial):
     return render(request, "distribution/entry_detail.html", {
         "entry": entry,
         "share_url": entry.web,
-        "rendered_content": rendered_content,
         "author_url": author_url,
         "author_id": author_id
     })
@@ -138,7 +138,6 @@ def create_entry_view(request):
                     contentType=ctype,
                     visibility=form.cleaned_data["visibility"],
                 )
-                entry.contentType = image.content_type
             else:
                 # markdown or normal
                 content = (form.cleaned_data.get("content") or "").strip()
@@ -177,14 +176,14 @@ def entry_detail_view(request, author_serial, entry_serial):
     if not can_view_entry(request.user, entry):
         raise Http404
 
-    rendered_content = entry.content
     if entry.contentType == "text/markdown":
-        rendered_content = commonmark(entry.content)
+        entry.rendered_content = commonmark(entry.content)
+    else:
+        entry.rendered_content = entry.content
 
     # PUBLIC and UNLISTED - anyone can see
     return render(request, 'distribution/entry_detail.html', {
         'entry': entry,
-        'rendered_content': rendered_content,
         'share_url': entry.web,
         'author_url': author.web,
     })
