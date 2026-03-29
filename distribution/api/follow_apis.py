@@ -80,13 +80,7 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method=='GET':
-        if foreign_author.remote:
-            target_url = f"{foreign_author.id.rstrip('/')}/following/{author.id.rstrip('/')}"
-            response = send(foreign_author.host, target_url)
-            if not response:
-                return Response(status=404)
-            return Response(status=200)
-        elif foreign_author in author.followers.all():
+        if foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
             return Response(data=foreign_serializer.data, status=200)
         else:
@@ -120,10 +114,13 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
         if pending_requests.exists():
             pending_ids = list(pending_requests.values_list('id', flat=True))
             pending_requests.delete()
-            
+
             from django.contrib.contenttypes.models import ContentType
             ct = ContentType.objects.get_for_model(FollowRequest)
             Notification.objects.filter(recipient=author, content_type=ct, object_id__in=pending_ids).delete()
+
+            # Also remove the follower relationship that was created when the request was sent
+            author.followers.remove(foreign_author)
             return Response(status=200)
 
         if foreign_author in author.followers.all():
@@ -177,7 +174,7 @@ def following_api(request, author_serial, foreign_author_fqid):
     """
 
     author = get_object_or_404(Author, serial=author_serial)
-    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+    foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method == 'GET':
         if foreign_author in author.following.all():
@@ -247,6 +244,7 @@ def follow_request_list_api(request, author_serial):
 
 @extend_schema(methods=['DELETE'], responses={204: None, 404: None}, description="Cancel an outgoing follow request that you sent to foreign_author.")
 @api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
 def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
     """
     DELETE: Cancel an outgoing pending follow request that author sent to foreign_author.
@@ -265,4 +263,7 @@ def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
     deleted_count, _ = Notification.objects.filter(content_type=type, object_id=fol_req.first().id).delete()
 
     deleted_count, _ = fol_req.delete()
+
+    # Remove the following relationship that was created when the request was sent
+    author.following.remove(foreign_author)
     return Response(status=204)

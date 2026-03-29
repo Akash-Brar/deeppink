@@ -196,7 +196,7 @@ def status(author_a: Author, author_b: Author) -> str:
     is_followed = following(author_b, author_a)
     made_request = FollowRequest.objects.filter(actor=author_a, object=author_b).exists()
     has_request = FollowRequest.objects.filter(actor=author_b, object=author_a).exists()
-    return "Friends" if is_friend else "HANDLE" if has_request else "Unfollow" if is_following else "Unsend Request" if made_request else "Follow Back" if is_followed else "Follow"
+    return "Friends" if is_friend else "HANDLE" if has_request else "Unsend Request" if made_request else "Unfollow" if is_following else "Follow Back" if is_followed else "Follow"
 
 def _inbox_url_for_author_id(author_id: str) -> str:
     return f"{author_id.rstrip('/')}/inbox"

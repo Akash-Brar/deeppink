@@ -158,6 +158,8 @@ cython_debug/
 
 # Quick local reference for project spec
 project_spec.txt
+# just for when I'm naking commit messages and don't wanna read it in the terminal
+diff.txt
 
 # Test artifacts
 /media/entry_images/test_*

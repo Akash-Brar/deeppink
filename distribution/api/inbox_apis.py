@@ -89,11 +89,26 @@ def inbox_api(request, recipient_serial):
                 fqid=actor_data['id'],
                 author=actor_data
             )
-            content_serializer = FollowRequestSerializer(data=data)
-            if content_serializer.is_valid():
-                content = content_serializer.save(actor=actor, object=recipient)
+            if not actor:
+                return Response({'error': 'Could not resolve actor author.'}, status=400)
+
+            existing = FollowRequest.objects.filter(actor=actor, object=recipient).first()
+            if existing:
+                # Already received this follow request so we return the existing notification
+                existing_notif = Notification.objects.filter(
+                    recipient=recipient,
+                    content_type=ContentType.objects.get_for_model(FollowRequest),
+                    object_id=existing.pk
+                ).first()
+                if existing_notif:
+                    return Response(serialize(existing_notif), status=201)
+                content = existing
             else:
-                return Response(content_serializer.errors, status=400)
+                content_serializer = FollowRequestSerializer(data=data)
+                if content_serializer.is_valid():
+                    content = content_serializer.save(actor=actor, object=recipient)
+                else:
+                    return Response(content_serializer.errors, status=400)
         elif content_type == 'like':
             # Author, object, id, and published are all read only so we gotta save em seperately
             try:

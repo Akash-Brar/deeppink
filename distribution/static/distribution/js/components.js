@@ -82,9 +82,21 @@ class FollowButton extends HTMLElement {
         };
 
         const updateStatus = async () => {
-            const theyFollowUs = await checkIfTheyFollowUs();
-            const weFollowThem = await checkIfFollowing();
-            setStatus(theyFollowUs ? (weFollowThem ? 'Friends' : 'Follow Back') : (weFollowThem ? 'Unfollow' : 'Follow'));
+            const [theyFollowUs, weFollowThem] = await Promise.all([checkIfTheyFollowUs(), checkIfFollowing()]);
+
+            if (!theyFollowUs && !weFollowThem) { setStatus('Follow'); return; }
+            if (weFollowThem && theyFollowUs)   { setStatus('Friends'); return; }
+            if (weFollowThem && !theyFollowUs)  { setStatus('Unfollow'); return; }
+
+            // theyFollowUs && !weFollowThem could mean either they actually follow us or just have a request sent to us
+            // we gotta get the list of follow requests to check if there's one that's for us
+            const reqRes = await fetch(`/api/authors/${author_serial}/follow_requests/`);
+            if (reqRes.ok) {
+                const reqData = await reqRes.json();
+                const hasPending = (reqData.items || []).some(r => r.actor?.id === foreign_author_id);
+                if (hasPending) { setStatus('HANDLE'); return; }
+            }
+            setStatus('Follow Back');
         }
 
         const onAccept = async () => {
