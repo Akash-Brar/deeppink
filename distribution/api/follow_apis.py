@@ -84,9 +84,9 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
                 remote = RemoteNode.objects.get(host__icontains=foreign_author.host.rstrip('/').removesuffix('/api'))
                 url = f"{foreign_author.id.rstrip('/')}/following/{quote(author.id, safe='')}"
                 resp = send(remote.host, url)
-                if resp.status_code:
+                if resp:
                     author.followers.add(foreign_author)
-                elif resp.status_code:
+                elif resp:
                     author.followers.remove(foreign_author)
             except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
                 print(f"Could not sync follower state with remote node: {e}")
@@ -193,9 +193,9 @@ def following_api(request, author_serial, foreign_author_fqid):
                 remote = RemoteNode.objects.get(host__icontains=foreign_author.host.rstrip('/').removesuffix('/api'))
                 url = f"{foreign_author.id.rstrip('/')}/followers/{quote(author.id, safe='')}"
                 resp = send(remote.host, url)
-                if resp.status_code:
+                if resp:
                     author.following.add(foreign_author)
-                elif resp.status_code:
+                elif resp:
                     author.following.remove(foreign_author)
                     FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
             except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
