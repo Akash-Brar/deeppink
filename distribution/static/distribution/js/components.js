@@ -38,7 +38,7 @@ class FollowButton extends HTMLElement {
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
                 body: JSON.stringify({ type: "follow" })
             });
-            if (res.ok) setStatus('Unsend Request');
+            if (res.ok) await updateStatus();
             else console.error(`Error sending follow request to ${foreign_author_id}. Status: ${res.status}`);
             window.hideSpinner?.();
         };
@@ -48,10 +48,7 @@ class FollowButton extends HTMLElement {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': token }
             });
-            if (res.ok) {
-                const theyFollowUs = await checkIfTheyFollowUs();
-                setStatus(theyFollowUs ? 'Follow Back' : 'Follow');
-            }
+            if (res.ok) await updateStatus();
             else console.error(`Error unfollowing ${foreign_author_id}. Status: ${res.status}`);
             window.hideSpinner?.();
         };
@@ -62,13 +59,8 @@ class FollowButton extends HTMLElement {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': token }
             });
-            if (res.ok) {
-                // They may still be following us even after we cancel our request
-                const theyFollowUs = await checkIfTheyFollowUs();
-                setStatus(theyFollowUs ? 'Follow Back' : 'Follow');
-            } else {
-                console.error(`Error unsending follow request to ${foreign_author_id}. Status: ${res.status}`);
-            }
+            if (res.ok) await updateStatus();
+            else console.error(`Error unsending follow request to ${foreign_author_id}. Status: ${res.status}`);
             window.hideSpinner?.();
         };
 
@@ -107,12 +99,8 @@ class FollowButton extends HTMLElement {
                 method: 'PUT',
                 headers: { 'X-CSRFToken': token }
             });
-            if (res.ok) {
-                const weFollowThem = await checkIfFollowing();
-                setStatus(weFollowThem ? 'Friends' : 'Follow Back');
-            } else {
-                console.error(`Error accepting follow request from ${foreign_author_id}. Status: ${res.status}`);
-            }
+            if (res.ok) await updateStatus();
+            else console.error(`Error accepting follow request from ${foreign_author_id}. Status: ${res.status}`);
             window.hideSpinner?.();
         };
 
@@ -121,12 +109,8 @@ class FollowButton extends HTMLElement {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': token }
             });
-            if (res.ok) {
-                const weFollowThem = await checkIfFollowing();
-                setStatus(weFollowThem ? 'Unfollow' : 'Follow');
-            } else {
-                console.error(`Error denying follow request from ${foreign_author_id}. Status: ${res.status}`);
-            }
+            if (res.ok) await updateStatus();
+            else console.error(`Error denying follow request from ${foreign_author_id}. Status: ${res.status}`);
             window.hideSpinner?.();
         };
 
