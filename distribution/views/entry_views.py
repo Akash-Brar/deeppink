@@ -167,6 +167,7 @@ def edit_entry_view(request, author_serial, entry_serial):
     if request.method == "POST":
         form = EntryForm(request.POST, request.FILES)
         if form.is_valid():
+            prev_visibility = entry.visibility
             entry.title = form.cleaned_data['title']
             entry.description = form.cleaned_data['description']
             entry.visibility = form.cleaned_data['visibility']
@@ -198,7 +199,6 @@ def edit_entry_view(request, author_serial, entry_serial):
                 form.add_error(None, "You must provide text or an image for a hybrid post.")
                 return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
 
-            prev_visibility = entry.visibility
             entry.save()
             push_entry_to_followers(entry, prev_visibility)
             return redirect("distribution:entry-detail", author_serial=entry.author.serial, entry_serial=entry.serial)

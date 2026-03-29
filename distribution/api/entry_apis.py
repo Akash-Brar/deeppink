@@ -134,12 +134,17 @@ def create_entry(request,author_serial):
             if request_author and friends(author, request_author):
                 allowed_vis.append(Entry.Visibility.FRIENDS)
 
-        entries = Entry.objects.filter(author=author, visibility__in=allowed_vis).order_by('-published')[start:end]
+        qs = Entry.objects.filter(author=author, visibility__in=allowed_vis).order_by('-published')
+        total = qs.count()
+        entries = qs[start:end]
 
-        if not entries:
-            return Response({'errors': f'No entries on page {page_number}'}, status=404)
-
-        return Response(serialize(entries, many=True), status=200)
+        return Response({
+            'type': 'entries',
+            'page_number': page_number,
+            'size': page_size,
+            'count': total,
+            'src': serialize(entries, many=True),
+        }, status=200)
 
     if request.method == 'POST':
         if not request.user.is_authenticated:
@@ -382,16 +387,19 @@ def entry_detail_api(request, serial):
         return Response({"error": "Permission denied"}, status=403)
     
     if request.method == 'PUT':
+        previous_visibility = entry.visibility
         serializer = EntrySerializer(entry, data=request.data)
         if serializer.is_valid():
             serializer.save()
+            push_entry_to_followers(entry, previous_visibility)
             return Response(serializer.data)
         return Response(serializer.errors, status=400)
-    
+
     elif request.method == 'DELETE':
-        # Soft delete - mark as deleted
+        previous_visibility = entry.visibility
         entry.visibility = 'DELETED'
         entry.save()
+        push_entry_to_followers(entry, previous_visibility)
         return Response(status=204)
 
 
