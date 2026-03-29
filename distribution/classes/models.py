@@ -85,7 +85,6 @@ class Entry(models.Model):
         BASE64 = 'application/base64', 'Base64'
         PNG = 'image/png;base64', 'PNG Image'
         JPEG = 'image/jpeg;base64', 'JPEG Image'
-        HYBRID = 'text+image', 'Hybrid'
 
     id = models.URLField(primary_key=True, max_length=500, blank=True)
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
@@ -100,13 +99,6 @@ class Entry(models.Model):
     visibility = models.CharField(max_length=20, choices=Visibility.choices, default=Visibility.PUBLIC, db_index=True)
     web = models.URLField(max_length=500, blank=True, null=True)
     github_id = models.CharField(max_length=255, blank=True, null=True, unique=True) # for keeping track of github entries
-    image_base64 = models.TextField(blank=True, null=True)
-    image_content_type = models.CharField(max_length=100, blank=True, null=True)
-    @property
-    def image_data_url(self):
-        if self.image_base64 and self.image_content_type:
-            return f"data:{self.image_content_type};base64,{self.image_base64}"
-        return None
     
     def save(self, *args, **kwargs):
         if not self.id:

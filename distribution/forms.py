@@ -35,7 +35,6 @@ class EntryForm(forms.Form):
         (Entry.ContentType.MARKDOWN, "text/markdown"),
         (Entry.ContentType.PNG, "image/png;base64"),
         (Entry.ContentType.JPEG, "image/jpeg;base64"),
-        (Entry.ContentType.HYBRID, "hybrid"),
     ])
 
     image = forms.ImageField(required=False)
