@@ -79,18 +79,6 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method=='GET':
-        if foreign_author.remote:
-            try:
-                remote = RemoteNode.objects.get(host__icontains=foreign_author.host.rstrip('/').removesuffix('/api'))
-                url = f"{foreign_author.id.rstrip('/')}/following/{quote(author.id, safe='')}"
-                resp = send(remote.host, url)
-                if resp:
-                    author.followers.add(foreign_author)
-                else:
-                    author.followers.remove(foreign_author)
-            except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
-                print(f"Could not sync follower state with remote node: {e}")
-
         if foreign_author in author.followers.all():
             foreign_serializer = AuthorSerializer(foreign_author)
             return Response(data=foreign_serializer.data, status=200)
@@ -132,10 +120,12 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
 
             # Also remove the follower relationship that was created when the request was sent
             author.followers.remove(foreign_author)
+            print(f"REMOVED FOLLOWER {foreign_author.displayName}", flush=True)
             return Response(status=200)
 
         if foreign_author in author.followers.all():
             author.followers.remove(foreign_author)
+            print(f"REMOVED FOLLOWER {foreign_author.displayName}", flush=True)
             return Response(status=200)
         else:
             return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
@@ -188,19 +178,6 @@ def following_api(request, author_serial, foreign_author_fqid):
     foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
 
     if request.method == 'GET':
-        if foreign_author.remote:
-            try:
-                remote = RemoteNode.objects.get(host__icontains=foreign_author.host.rstrip('/').removesuffix('/api'))
-                url = f"{foreign_author.id.rstrip('/')}/followers/{quote(author.id, safe='')}"
-                resp = send(remote.host, url)
-                if resp:
-                    author.following.add(foreign_author)
-                else:
-                    author.following.remove(foreign_author)
-                    FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
-            except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
-                print(f"Could not sync following state with remote node: {e}")
-
         if foreign_author in author.following.all():
             return Response(AuthorSerializer(foreign_author).data, status=200)
         else:

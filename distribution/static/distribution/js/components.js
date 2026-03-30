@@ -76,14 +76,19 @@ class FollowButton extends HTMLElement {
             return res.ok; // 200 = they follow us, 404 = they don't
         };
 
+        let statusRevision = 0;
         const updateStatus = async () => {
+            const myRevision = ++statusRevision;
+
             const [theyFollowUs, weFollowThem] = await Promise.all([checkIfTheyFollowUs(), checkIfFollowing()]);
+            if (myRevision !== statusRevision) return; // a newer updateStatus() started — discard stale result
 
             if (!theyFollowUs && !weFollowThem) { setStatus('Follow'); return; }
-            if (weFollowThem && theyFollowUs)   { setStatus('Friends'); return; }
+            if (weFollowThem && theyFollowUs) { setStatus('Friends'); return; }
             if (weFollowThem && !theyFollowUs) {
                 // Could be a pending outgoing follow request or an accepted follow — check which
                 const outboundRes = await fetch(`/api/authors/${author_serial}/follow_requests/${encodeURIComponent(foreign_author_id)}`);
+                if (myRevision !== statusRevision) return;
                 if (outboundRes.ok) { setStatus('Unsend Request'); return; }
                 setStatus('Unfollow');
                 return;
@@ -92,6 +97,7 @@ class FollowButton extends HTMLElement {
             // theyFollowUs && !weFollowThem could mean either they actually follow us or just have a request sent to us
             // we gotta get the list of follow requests to check if there's one that's for us
             const reqRes = await fetch(`/api/authors/${author_serial}/follow_requests/`);
+            if (myRevision !== statusRevision) return;
             if (reqRes.ok) {
                 const reqData = await reqRes.json();
                 const hasPending = (reqData.items || []).some(r => r.actor?.id === foreign_author_id);
@@ -146,7 +152,7 @@ class FollowButton extends HTMLElement {
         };
 
         updateStatus()
-        
+
         this.render();
     }
 }
@@ -537,7 +543,7 @@ class LiveSearch extends HTMLElement {
         const dropdown = this.querySelector('#search-dropdown');
         const input = this.querySelector('#search-input');
         const resultsContainer = this.querySelector('#search-results');
-        
+
         let debounceTimer;
 
         toggleBtn.addEventListener('click', (e) => {
@@ -549,9 +555,9 @@ class LiveSearch extends HTMLElement {
 
         input.addEventListener('input', (e) => {
             const query = e.target.value.trim();
-            
+
             clearTimeout(debounceTimer);
-            
+
             debounceTimer = setTimeout(async () => {
                 if (query.length < 2) {
                     resultsContainer.innerHTML = '<p id="search-placeholder" class="search-placeholder">Start typing...</p>';
@@ -562,7 +568,7 @@ class LiveSearch extends HTMLElement {
                     const response = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
                     const data = await response.json();
 
-                    resultsContainer.innerHTML = ''; 
+                    resultsContainer.innerHTML = '';
 
                     if (!data.results || data.results.length === 0) {
                         resultsContainer.innerHTML = '<p class="search-no-result">No users found.</p>';
@@ -571,12 +577,12 @@ class LiveSearch extends HTMLElement {
 
                     data.results.forEach(user => {
                         const a = document.createElement('a');
-                        a.href = `/authors/${user.serial}/`; 
+                        a.href = `/authors/${user.serial}/`;
                         a.textContent = user.displayName;
                         a.classList.add('search-result');
                         a.onmouseover = () => a.style.backgroundColor = 'var(--secondary-muted)';
                         a.onmouseout = () => a.style.backgroundColor = 'transparent';
-                        
+
                         resultsContainer.appendChild(a);
                     });
                 } catch (err) {
@@ -626,8 +632,8 @@ class ConnectionsModal extends HTMLElement {
         const followingBtn = document.getElementById(followingBtnId);
 
         const renderUsers = (users, emptyMessage) => {
-            listContainer.innerHTML = ""; 
-            
+            listContainer.innerHTML = "";
+
             if (!users || users.length === 0) {
                 listContainer.innerHTML = `<p style="text-align: center; color: var(--gray-400); margin-top: var(--space-4);">${emptyMessage}</p>`;
                 return;
@@ -640,7 +646,7 @@ class ConnectionsModal extends HTMLElement {
                 link.onmouseover = () => link.style.background = "var(--gray-100)";
                 link.onmouseout = () => link.style.background = "transparent";
 
-                const avatarHtml = user.profileImage 
+                const avatarHtml = user.profileImage
                     ? `<img src="${user.profileImage}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover;">`
                     : `<div style="width: 40px; height: 40px; border-radius: 50%; background: var(--pink-muted); color: var(--pink); display: flex; align-items: center; justify-content: center; font-weight: bold;">${user.displayName.charAt(0).toUpperCase()}</div>`;
 
@@ -690,7 +696,7 @@ class ConnectionsModal extends HTMLElement {
         const closeModal = () => modal.style.display = "none";
         closeBtn.addEventListener("click", closeModal);
         modal.addEventListener("click", (e) => {
-            if (e.target === modal) closeModal(); 
+            if (e.target === modal) closeModal();
         });
     }
 }
