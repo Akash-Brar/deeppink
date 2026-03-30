@@ -89,7 +89,7 @@ class FollowButton extends HTMLElement {
                 // Could be a pending outgoing follow request or an accepted follow — check which
                 const outboundRes = await fetch(`/api/authors/${author_serial}/follow_requests/${encodeURIComponent(foreign_author_id)}`);
                 if (myRevision !== statusRevision) return;
-                if (outboundRes.ok) { setStatus('Unsend Request'); return; }
+                //if (outboundRes.ok) { setStatus('Unsend Request'); return; }
                 setStatus('Unfollow');
                 return;
             }
