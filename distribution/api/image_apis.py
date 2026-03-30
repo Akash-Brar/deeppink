@@ -32,19 +32,23 @@ ALLOWED_CONTENT_TYPES = [
     Entry.ContentType.PNG,
     Entry.ContentType.JPEG,]
 
-@extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images (Admin only).")
+@extend_schema(methods=['GET'], responses=HostedImageSerializer(many=True), description="List all hosted images.")
 @extend_schema(methods=['POST'], request=HostedImageSerializer, responses={201: HostedImageSerializer}, description="Upload a new image to the server (Admin only).")
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser])
 def hosted_image_list_api(request):
     """GET: List all hosted images
        POST: Upload a new image to the server (Admin only)"""
-    if not require_staff(request):
-        return Response({"error": "Admin only"}, status=403)
 
     if request.method == "GET":
+        if not request.user.is_authenticated:
+            return Response({"error": "Authentication required"}, status=401)
+        
         qs = HostedImage.objects.order_by("-published")[:200]
         return Response(HostedImageSerializer(qs, many=True, context={"request": request}).data)
+    
+    if not require_staff(request):
+        return Response({"error": "Admin only"}, status=403)
 
     author = get_object_or_404(Author, user=request.user)
 
