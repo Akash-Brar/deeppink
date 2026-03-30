@@ -69,7 +69,7 @@ def send(host, target_url, payload=None, method:Methods=Methods.GET):
         return False
     
 
-def get_authors(request, item_count:int, query:str='') -> Author:
+def get_authors(request, item_count:int|None, query:str='') -> Author:
     # Gets local authors that fit the query and randomly grabs some remote authors to introduce new authors to our node
     # Use a thread pool so that each one only takes max 1 second, so that we don't delay the response to the user
 
@@ -78,7 +78,7 @@ def get_authors(request, item_count:int, query:str='') -> Author:
     def fetch_node(remote):
         # Get a single page of authors from each node
         try:
-            url = f"{remote.host.rstrip('/')}/api/authors?page=1&size={item_count}"
+            url = f"{remote.host.rstrip('/')}/api/authors?page=1&size={item_count}" if item_count else f"{remote.host.rstrip('/')}/api/authors"
             response = requests.get(url, auth=(remote.username, remote.password), timeout=1)
             if response.status_code == 200:
                 data = response.json()

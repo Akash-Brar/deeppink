@@ -50,7 +50,7 @@ def search_users(request):
     # It then grabs item_count number of random authors from the author list
     # This allows us to start getting cross-referenced with other nodes without needing to manually pull anything
     # It can be intensive, so USE A DEBOUNCE PLEASE (I'm gonna implement that for the searching rn, but if you are going to use this later please use a debounce)
-    authors = get_authors(request, 15, query)    # It still references all our local authors tho!
+    authors = get_authors(request, None, query)    # It still references all our local authors tho!
 
     data = [
         {
