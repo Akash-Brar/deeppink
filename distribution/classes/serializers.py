@@ -161,6 +161,15 @@ class EntrySerializer(serializers.ModelSerializer):
             "count": count,
             "src": src,
         }
+    
+    def to_internal_value(self, data):
+        """To allow the serializer to accept any cased visibility"""
+        mutable_data = data.copy() if hasattr(data, 'copy') else dict(data)
+
+        if 'visibility' in mutable_data and isinstance(mutable_data['visibility'], str):
+            mutable_data['visiblility'] = mutable_data['visibility'].upper()
+
+        return super().to_internal_value(mutable_data)
 
 # Christie, Tom. 2026. "Serializer Relations: Inspecting Relationships." Django REST Framework. https://www.django-rest-framework.org/api-guide/relations/#inspecting-relationships
 class URLToEntryField(serializers.RelatedField):

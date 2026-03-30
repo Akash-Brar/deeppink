@@ -74,10 +74,10 @@ class Author(models.Model):
 
 class Entry(models.Model):
     class Visibility(models.TextChoices):
-        PUBLIC = 'PUBLIC', 'Public'
-        FRIENDS = 'FRIENDS', 'Friends-Only'
-        UNLISTED = 'UNLISTED', 'Unlisted'
-        DELETED = 'DELETED', 'Deleted'
+        PUBLIC = 'PUBLIC'
+        FRIENDS = 'FRIENDS'
+        UNLISTED = 'UNLISTED'
+        DELETED = 'DELETED'
 
     class ContentType(models.TextChoices):
         MARKDOWN = 'text/markdown', 'Markdown'
@@ -107,6 +107,9 @@ class Entry(models.Model):
             if not self.web:
                 clean_host = self.author.host.rstrip('/')
                 self.web = f"{clean_host}/authors/{self.author.serial}/entries/{self.serial}"
+        # Always save it upper just in case
+        if self.visibility:
+            self.visibility = self.visibility.upper()
                 
         super().save(*args, **kwargs)
 

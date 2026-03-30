@@ -81,7 +81,13 @@ class FollowButton extends HTMLElement {
 
             if (!theyFollowUs && !weFollowThem) { setStatus('Follow'); return; }
             if (weFollowThem && theyFollowUs)   { setStatus('Friends'); return; }
-            if (weFollowThem && !theyFollowUs)  { setStatus('Unfollow'); return; }
+            if (weFollowThem && !theyFollowUs) {
+                // Could be a pending outgoing follow request or an accepted follow — check which
+                const outboundRes = await fetch(`/api/authors/${author_serial}/follow_requests/${encodeURIComponent(foreign_author_id)}`);
+                if (outboundRes.ok) { setStatus('Unsend Request'); return; }
+                setStatus('Unfollow');
+                return;
+            }
 
             // theyFollowUs && !weFollowThem could mean either they actually follow us or just have a request sent to us
             // we gotta get the list of follow requests to check if there's one that's for us

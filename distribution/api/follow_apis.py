@@ -86,7 +86,7 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
                 resp = send(remote.host, url)
                 if resp:
                     author.followers.add(foreign_author)
-                elif resp:
+                else:
                     author.followers.remove(foreign_author)
             except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
                 print(f"Could not sync follower state with remote node: {e}")
@@ -195,7 +195,7 @@ def following_api(request, author_serial, foreign_author_fqid):
                 resp = send(remote.host, url)
                 if resp:
                     author.following.add(foreign_author)
-                elif resp:
+                else:
                     author.following.remove(foreign_author)
                     FollowRequest.objects.filter(actor=author, object=foreign_author).delete()
             except (RemoteNode.DoesNotExist, requests.exceptions.RequestException) as e:
@@ -266,11 +266,13 @@ def follow_request_list_api(request, author_serial):
         "items": serializer.data
     }, status=200)
 
+@extend_schema(methods=['GET'], responses={200: None, 404: None}, description="Check if author_serial has a pending outgoing follow request to foreign_author.")
 @extend_schema(methods=['DELETE'], responses={204: None, 404: None}, description="Cancel an outgoing follow request that you sent to foreign_author.")
-@api_view(["DELETE"])
+@api_view(["GET", "DELETE"])
 @permission_classes([IsAuthenticated])
 def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
     """
+    GET: Check if author_serial has a pending outgoing follow request to foreign_author.
     DELETE: Cancel an outgoing pending follow request that author sent to foreign_author.
     """
     author = get_object_or_404(Author, serial=author_serial)
@@ -278,8 +280,14 @@ def outbound_follow_request_api(request, author_serial, foreign_author_fqid):
     if request.user != author.user:
         return Response({"error": "Permission denied"}, status=403)
 
-    foreign_author = get_object_or_404(Author, id=foreign_author_fqid)
+    foreign_author = get_object_or_404(Author, id=unquote(foreign_author_fqid))
     fol_req = FollowRequest.objects.filter(actor=author, object=foreign_author)
+
+    if request.method == 'GET':
+        if fol_req.exists():
+            return Response(FollowRequestSerializer(fol_req.first()).data, status=200)
+        return Response({"error": "No pending follow request found."}, status=404)
+
     if not fol_req.exists():
         return Response({"error": "No pending follow request found."}, status=404)
 
