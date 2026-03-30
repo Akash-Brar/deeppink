@@ -60,7 +60,6 @@
         {% if user.is_authenticated and user.is_staff %}
           <a href="{% url 'distribution:admin-dash' %}" class="admin-link">Admin</a>
         {% endif %}
-
         <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>
       </div>
     </nav>
@@ -78,7 +77,6 @@
         localStorage.setItem('theme', next);
         document.getElementById('theme-toggle').textContent = next === 'dark' ? '☀️' : '🌙';
       }
-
       const current = localStorage.getItem('theme') || 'light';
       document.getElementById('theme-toggle').textContent = current === 'dark' ? '☀️' : '🌙';
     </script>
@@ -89,9 +87,25 @@
       function showSpinner() { spinner.classList.add('active'); }
       function hideSpinner() { spinner.classList.remove('active'); }
 
+      const originalFetch = window.fetch;
+      window.fetch = function(...args) {
+        return originalFetch.apply(this, args).finally(() => {
+          hideSpinner();
+        });
+      };
+
       document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('form').forEach(form => {
           form.addEventListener('submit', showSpinner);
+        });
+
+        document.querySelectorAll('a').forEach(link => {
+          link.addEventListener('click', function() {
+            const href = this.getAttribute('href');
+            if (href && !href.startsWith('#') && !href.startsWith('javascript') && this.target !== '_blank') {
+              showSpinner();
+            }
+          });
         });
 
         document.querySelectorAll('button[data-action], .api-btn, .follow-button').forEach(btn => {
@@ -99,6 +113,10 @@
         });
 
         window.addEventListener('pageshow', hideSpinner);
+        window.addEventListener('load', hideSpinner);
+        document.addEventListener('readystatechange', function() {
+          if (document.readyState === 'complete') hideSpinner();
+        });
       });
 
       window.showSpinner = showSpinner;
