@@ -48,6 +48,17 @@
     <label>Replace Image (optional)</label>
     <input type="file" name="image" accept="image/png,image/jpeg">
     {{ form.image.errors }}
+    {% if entry.contentType == 'image/png;base64' or entry.contentType == 'image/jpeg;base64' %}
+    <div id="currentImageGroup" style="margin-top: var(--space-3);">
+      <p style="font-size: 0.8rem; color: var(--gray-500); margin: 0 0 var(--space-2);">Current image:</p>
+      <img src="data:{{ entry.contentType }},{{ entry.content }}"
+           style="max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px;">
+    </div>
+    {% endif %}
+    <div id="newImagePreviewGroup" style="display: none; margin-top: var(--space-3);">
+      <p style="font-size: 0.8rem; color: var(--gray-500); margin: 0 0 var(--space-2);">New image preview:</p>
+      <img id="imagePreview" style="max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px;">
+    </div>
   </div>
 
   <div class="form-group">
@@ -109,10 +120,29 @@
 </div>
 
 <script>
+  // Limit image size and show toast (just didn't wanna import module so quick copy and paste)
+  const IMAGE_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
+
+  function showToastMsg(msg) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.classList.add('toast-msg');
+    toast.innerText = msg;
+    container.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 300);
+    }, 4000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     const contentTypeField = document.querySelector("[name='contentType']");
     const imageGroup = document.getElementById("imageUploadGroup");
     const contentGroup = document.getElementById("contentGroup");
+    const imageInput = document.querySelector("[name='image']");
+    const form = document.querySelector("form");
 
     function toggleFields() {
       const selected = contentTypeField.value.toLowerCase();
@@ -123,13 +153,55 @@
         document.querySelector("[name='content']").value = "";
       } else {
         imageGroup.style.display = "none";
-        contentGroup.style.display = "block"; 
+        contentGroup.style.display = "block";
       }
     }
 
-    toggleFields(); 
-
+    toggleFields();
     contentTypeField.addEventListener("change", toggleFields);
+
+    // Show the image when you upload it
+    const imagePreview = document.getElementById("imagePreview");
+    const newImagePreviewGroup = document.getElementById("newImagePreviewGroup");
+    const currentImageGroup = document.getElementById("currentImageGroup") || null;
+
+    function clearPreview() {
+      newImagePreviewGroup.style.display = "none";
+      imagePreview.src = "";
+      if (currentImageGroup) currentImageGroup.style.display = "block";
+    }
+
+    imageInput.addEventListener("change", function () {
+      // On every change (really only when images are changed on upload) we take the first file and chekc the size and show a message if it's too big
+      if (this.files[0] && this.files[0].size > IMAGE_SIZE_LIMIT) {
+        showToastMsg("Image too large (max 2 MB). Please choose a smaller file.");
+        this.value = "";
+        clearPreview();
+        return;
+      }
+      // This was implemented in reference to this post by Andrew Murphy at https://stackoverflow.com/questions/16505333/get-the-data-of-uploaded-file-in-javascript, accessed on Monday March 30 2026
+      if (this.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          imagePreview.src = e.target.result;
+          newImagePreviewGroup.style.display = "block";
+          if (currentImageGroup) currentImageGroup.style.display = "none";
+        };
+        reader.readAsDataURL(this.files[0]);
+      } else {
+        clearPreview();
+      }
+    });
+
+    // Literally the exact same check on submiyt just in case they got the image through the first check
+    form.addEventListener("submit", function (e) {
+      if (imageInput.files[0] && imageInput.files[0].size > IMAGE_SIZE_LIMIT) {
+        e.preventDefault();
+        showToastMsg("Image too large (max 2 MB). Please choose a smaller file.");
+        imageInput.value = "";
+        clearPreview();
+      }
+    });
   });
 </script>
 {% endblock %}

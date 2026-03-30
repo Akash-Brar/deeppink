@@ -46,6 +46,7 @@
     <label>Upload Image (optional)</label>
     {{ form.image }}
     {{ form.image.errors }}
+    <img id="imagePreview" style="display: none; max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px; margin-top: var(--space-3);">
   </div>
 
   <div class="form-group">
@@ -106,10 +107,29 @@
 </div>
 
 <script>
+  // Limit image size and show toast (just didn't wanna import module so quick copy and paste)
+  const IMAGE_SIZE_LIMIT = 2 * 1024 * 1024; // 2 MB
+
+  function showToastMsg(msg) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.classList.add('toast-msg');
+    toast.innerText = msg;
+    container.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 300);
+    }, 4000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     const contentTypeField = document.querySelector("[name='contentType']");
     const imageGroup = document.getElementById("imageUploadGroup");
     const contentGroup = document.getElementById("contentGroup");
+    const imageInput = document.querySelector("[name='image']");
+    const form = document.querySelector("form");
 
     function toggleFields() {
       const selected = contentTypeField.value.toLowerCase();
@@ -119,13 +139,48 @@
         contentGroup.style.display = "none";
       } else {
         imageGroup.style.display = "none";
-        contentGroup.style.display = "block"; 
+        contentGroup.style.display = "block";
       }
     }
 
-    toggleFields(); 
-
+    toggleFields();
     contentTypeField.addEventListener("change", toggleFields);
+
+    const imagePreview = document.getElementById("imagePreview");
+
+    function clearPreview() {
+      imagePreview.src = "";
+      imagePreview.style.display = "none";
+    }
+
+    imageInput.addEventListener("change", function () {
+      if (this.files[0] && this.files[0].size > IMAGE_SIZE_LIMIT) {
+        showToastMsg("Image too large (max 2 MB). Please choose a smaller file.");
+        this.value = "";
+        clearPreview();
+        return;
+      }
+      // This was implemented with help from Andrew Murphy at https://stackoverflow.com/questions/16505333/get-the-data-of-uploaded-file-in-javascript, accessed on Monday March 30 2026
+      if (this.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          imagePreview.src = e.target.result;
+          imagePreview.style.display = "block";
+        };
+        reader.readAsDataURL(this.files[0]);
+      } else {
+        clearPreview();
+      }
+    });
+
+    form.addEventListener("submit", function (e) {
+      if (imageInput.files[0] && imageInput.files[0].size > IMAGE_SIZE_LIMIT) {
+        e.preventDefault();
+        showToastMsg("Image too large (max 2 MB). Please choose a smaller file.");
+        imageInput.value = "";
+        clearPreview();
+      }
+    });
   });
 </script>
 

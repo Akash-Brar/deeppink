@@ -126,6 +126,11 @@ def create_entry_view(request):
                     form.add_error("image", "Please upload an image.")
                     return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
 
+                # image size check again just in case
+                if image.size > 2 * 1024 * 1024:
+                    form.add_error("image", "Image too large (max 2 MB).")
+                    return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
+
                 # convert uploaded image to base64
                 raw_bytes = image.read()
                 b64 = base64.b64encode(raw_bytes).decode("utf-8")

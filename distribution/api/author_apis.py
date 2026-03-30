@@ -49,7 +49,7 @@ def author_list_api(request):
 
         try:
             page_number = int(request.query_params.get('page', 1))
-            page_size = int(request.query_params.get('size', 10))
+            page_size = int(request.query_params.get('size', Author.objects.count()))   # Default to all authors
         except ValueError as e:
             return Response({'errors': f"Error in query params: {str(e)}"}, status=400)
 
