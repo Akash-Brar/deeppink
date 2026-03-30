@@ -124,7 +124,7 @@ def create_entry_view(request):
 
                 if not image:
                     form.add_error("image", "Please upload an image.")
-                    return render(request, "distribution/create_entry.html", {"form": form})
+                    return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
 
                 # convert uploaded image to base64
                 raw_bytes = image.read()
@@ -143,7 +143,7 @@ def create_entry_view(request):
                 content = (form.cleaned_data.get("content") or "").strip()
                 if not content:
                     form.add_error("content", "Content is required for non-image posts.")
-                    return render(request, "distribution/create_entry.html", {"form": form})
+                    return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
 
                 entry = Entry(
                     author=current_author,
@@ -160,7 +160,8 @@ def create_entry_view(request):
         form = EntryForm()
 
     return render(request, 'distribution/create_entry.html', {
-        'form': form
+        'form': form,
+        'hosted_images': HostedImage.objects.order_by("-published")
     })
 def entry_detail_view(request, author_serial, entry_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -297,7 +298,7 @@ def edit_entry_view(request, author_serial, entry_serial):
                 if image:
                     if image.size > 2 * 1024 * 1024:
                         form.add_error("image", "Image too large (max 2MB).")
-                        return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                        return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry, "hosted_images": HostedImage.objects.order_by("-published")})
 
                     raw_bytes = image.read()
                     entry.content = base64.b64encode(raw_bytes).decode("utf-8")
@@ -309,7 +310,7 @@ def edit_entry_view(request, author_serial, entry_serial):
                 content = (form.cleaned_data.get("content") or "").strip()
                 if not content:
                     form.add_error("content", "Content is required for non-image posts.")
-                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+                    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry, "hosted_images": HostedImage.objects.order_by("-published")})
                 entry.content = content
 
             entry.save()
@@ -332,7 +333,7 @@ def edit_entry_view(request, author_serial, entry_serial):
 
         form = EntryForm(initial=initial)
 
-    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry})
+    return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry, "hosted_images": HostedImage.objects.order_by("-published")})
 
 @login_required(login_url="/login/")
 def delete_entry_view(request, author_serial, entry_serial):
