@@ -120,10 +120,10 @@
       if (selected.startsWith("image/")) {
         imageGroup.style.display = "block";
         contentGroup.style.display = "none";
+        document.querySelector("[name='content']").value = "";
       } else {
         imageGroup.style.display = "none";
         contentGroup.style.display = "block"; 
-        document.querySelector("[name='content']").value = "";
       }
     }
 
