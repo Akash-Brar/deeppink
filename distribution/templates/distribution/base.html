@@ -52,7 +52,7 @@
         <live-search></live-search>
         {% endif %}
         <a href="{% url 'distribution:stream' %}">Stream</a>
-        <a href="{% url 'distribution:inbox' %}">Inbox</a>
+        <a href="{% url 'distribution:inbox' %}" class="inbox-nav-link">Inbox{% if inbox_count %}<span class="inbox-badge">{{ inbox_count }}</span>{% endif %}</a>
         <a href="{% url 'distribution:my-entries' %}">My Entries</a>
         {% if user.is_authenticated and author_data %}
             <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>

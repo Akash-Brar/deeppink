@@ -1,4 +1,6 @@
 from .helpers.utils import *
+from .classes.models import Notification, Entry
+from django.contrib.contenttypes.models import ContentType
 
 app_name = "distribution"
 
@@ -9,6 +11,8 @@ def global_js_data(request):
     if request.user.is_authenticated and hasattr(request.user, 'author'):
         author = request.user.author
         data = serialize(author)
-        return {'author_data': data}
+        entry_type = ContentType.objects.get_for_model(Entry)
+        inbox_count = Notification.objects.filter(recipient=author).exclude(content_type=entry_type).count()
+        return {'author_data': data, 'inbox_count': inbox_count}
     return {}
     
