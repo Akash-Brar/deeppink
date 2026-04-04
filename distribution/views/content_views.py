@@ -64,7 +64,7 @@ def stream_view(request):
                     Q(author=current_author)
                 ).distinct().order_by('-published')
             else:
-                entries = Entry.objects.all()
+                entries = Entry.objects.all().order_by('-published')
 
         except Author.DoesNotExist:
             entries = Entry.objects.filter(
