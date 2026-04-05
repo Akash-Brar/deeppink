@@ -240,7 +240,10 @@ class LikeButton extends HTMLElement {
         }
 
         likeBtn.addEventListener("click", async () => {
-            if (!isAuthenticated || likeBtn.classList.contains('liked')) return;
+            if (!isAuthenticated) return;
+        
+            likeBtn.disabled = true;
+            const wasLiked = likeBtn.classList.contains('liked');
 
             likeBtn.disabled = true;
 
@@ -257,14 +260,16 @@ class LikeButton extends HTMLElement {
                     body: JSON.stringify(payload)
                 });
 
-                if (res.ok) {
-                    likeCountEl.textContent = `${parseInt(likeCountEl.textContent.replace(/[()]/g, '')) + 1}`;
+                if (res.status === 201) {
+                    likeCountEl.textContent = `${parseInt(likeCountEl.textContent) + 1}`;
                     likeBtn.classList.add("liked");
-                } else {
-                    likeBtn.disabled = false;
+                } else if (res.status === 204) {
+                    likeCountEl.textContent = `${Math.max(0, parseInt(likeCountEl.textContent) - 1)}`;
+                    likeBtn.classList.remove("liked");
                 }
             } catch (e) {
                 console.error("Like failed", e);
+            } finally {
                 likeBtn.disabled = false;
             }
         });
@@ -518,84 +523,196 @@ class CommentSection extends HTMLElement {
 
 class LiveSearch extends HTMLElement {
     connectedCallback() {
-        this.innerHTML = `
-            <div class="search-container">
-                
-                <button id="search-toggle-btn" class="search-toggle-btn">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--secondary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="search-icon" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        // Create spotlight overlay
+        const overlay = document.createElement('div');
+        overlay.id = 'spotlight-overlay';
+        overlay.style.cssText = `
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 30, 0.7);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 99999;
+            align-items: flex-start;
+            justify-content: center;
+            padding-top: 12vh;
+        `;
+        overlay.innerHTML = `
+            <div id="spotlight-box" style="
+                width: min(620px, 90vw);
+                background: #1a1b2e;
+                border: 1.5px solid rgba(255, 31, 125, 0.3);
+                border-radius: 16px;
+                box-shadow: 0 32px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,31,125,0.1);
+                overflow: hidden;
+            ">
+                <div style="display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(255,31,125,0.8)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                     </svg>
-                </button>
-                
-                <div id="search-dropdown" class="search-dropdown">
-                    
-                    <input type="text" id="search-input" class="search-input" placeholder="Search users..." autocomplete="off">
-                    
-                    <div id="search-results" class="search-results">
-                        <p id="search-placeholder" class="search-placeholder">Start typing...</p>
-                    </div>
+                    <input id="spotlight-input" type="text" placeholder="Search people..." autocomplete="off" style="
+                        flex: 1;
+                        background: transparent;
+                        border: none;
+                        outline: none;
+                        font-size: 1rem;
+                        font-family: inherit;
+                        color: #e8eaf6;
+                        caret-color: #FF1F7D;
+                        min-width: 0;
+                        line-height: 1.5;
+                        cursor: text;
+                    ">
+                    <kbd style="
+                        font-size: 0.65rem;
+                        color: rgba(255,255,255,0.3);
+                        border: 1px solid rgba(255,255,255,0.1);
+                        border-radius: 4px;
+                        padding: 2px 6px;
+                        font-family: inherit;
+                        flex-shrink: 0;
+                    ">ESC</kbd>
+                </div>
+                <div id="spotlight-results" style="max-height: 360px; overflow-y: auto; padding: 8px;"></div>
+                <div style="padding: 10px 20px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 16px;">
+                    <span style="font-size: 0.65rem; color: rgba(255,255,255,0.25);">↑↓ navigate</span>
+                    <span style="font-size: 0.65rem; color: rgba(255,255,255,0.25);">↵ open</span>
+                    <span style="font-size: 0.65rem; color: rgba(255,255,255,0.25);">esc close</span>
                 </div>
             </div>
         `;
+        document.body.appendChild(overlay);
+
+        // Render the toggle button
+        this.innerHTML = `
+            <button id="search-toggle-btn" class="search-toggle-btn" title="Search (/)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--secondary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="search-icon">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </button>
+        `;
 
         const toggleBtn = this.querySelector('#search-toggle-btn');
-        const dropdown = this.querySelector('#search-dropdown');
-        const input = this.querySelector('#search-input');
-        const resultsContainer = this.querySelector('#search-results');
-
+        const input = overlay.querySelector('#spotlight-input');
+        const results = overlay.querySelector('#spotlight-results');
+        let selectedIndex = -1;
+        let currentResults = [];
         let debounceTimer;
 
-        toggleBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isHidden = dropdown.style.display === 'none' || dropdown.style.display === '';
-            dropdown.style.display = isHidden ? 'block' : 'none';
-            if (isHidden) input.focus();
-        });
+        const open = () => {
+            overlay.style.display = 'flex';
+            input.value = '';
+            results.innerHTML = `<p style="text-align:center; color: rgba(255,255,255,0.25); font-size:0.85rem; padding: 32px 0;">Start typing to search people...</p>`;
+            selectedIndex = -1;
+            currentResults = [];
+            setTimeout(() => input.focus(), 50);
+        };
 
-        input.addEventListener('input', (e) => {
-            const query = e.target.value.trim();
+        const close = () => {
+            overlay.style.display = 'none';
+            input.value = '';
+        };
 
+        const setSelected = (index) => {
+            const items = results.querySelectorAll('.spotlight-item');
+            items.forEach((el, i) => {
+                el.style.background = i === index ? 'rgba(255,31,125,0.12)' : 'transparent';
+                el.style.borderColor = i === index ? 'rgba(255,31,125,0.2)' : 'transparent';
+            });
+            selectedIndex = index;
+        };
+
+        const renderResults = (authors, query) => {
+            if (authors.length === 0) {
+                results.innerHTML = `<p style="text-align:center; color: rgba(255,255,255,0.25); font-size:0.85rem; padding: 32px 0;">No results for "${query}"</p>`;
+                currentResults = [];
+                return;
+            }
+            currentResults = authors;
+            results.innerHTML = '';
+            authors.forEach((author, i) => {
+                const initial = author.displayName.charAt(0).toUpperCase();
+                const highlighted = author.displayName.replace(
+                    new RegExp(`(${query})`, 'gi'),
+                    `<mark style="background:transparent; color:#FF1F7D; font-weight:700;">$1</mark>`
+                );
+                const item = document.createElement('a');
+                item.href = `/authors/${author.serial}/`;
+                item.className = 'spotlight-item';
+                item.style.cssText = `
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 10px 12px;
+                    border-radius: 8px;
+                    text-decoration: none;
+                    border: 1px solid transparent;
+                    transition: background 0.15s, border-color 0.15s;
+                    cursor: pointer;
+                `;
+                item.innerHTML = `
+                    <div style="width:36px; height:36px; border-radius:50%; background:rgba(255,31,125,0.12); border:1.5px solid rgba(255,31,125,0.25); display:flex; align-items:center; justify-content:center; font-weight:700; color:#FF1F7D; font-size:0.85rem; flex-shrink:0;">${initial}</div>
+                    <div>
+                        <div style="font-size:0.9rem; font-weight:600; color:#e8eaf6;">${highlighted}</div>
+                    </div>
+                    <svg style="margin-left:auto; flex-shrink:0;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                `;
+                item.addEventListener('mouseenter', () => setSelected(i));
+                results.appendChild(item);
+            });
+            setSelected(0);
+        };
+
+        input.addEventListener('input', () => {
+            const query = input.value.trim();
             clearTimeout(debounceTimer);
-
+            if (query.length < 2) {
+                results.innerHTML = `<p style="text-align:center; color: rgba(255,255,255,0.25); font-size:0.85rem; padding: 32px 0;">Start typing to search people...</p>`;
+                currentResults = [];
+                return;
+            }
+            results.innerHTML = `<p style="text-align:center; color: rgba(255,255,255,0.25); font-size:0.85rem; padding: 32px 0;">Searching...</p>`;
             debounceTimer = setTimeout(async () => {
-                if (query.length < 2) {
-                    resultsContainer.innerHTML = '<p id="search-placeholder" class="search-placeholder">Start typing...</p>';
-                    return;
-                }
-
                 try {
-                    const response = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
-                    const data = await response.json();
-
-                    resultsContainer.innerHTML = '';
-
-                    if (!data.results || data.results.length === 0) {
-                        resultsContainer.innerHTML = '<p class="search-no-result">No users found.</p>';
-                        return;
-                    }
-
-                    data.results.forEach(user => {
-                        const a = document.createElement('a');
-                        a.href = `/authors/${user.serial}/`;
-                        a.textContent = user.displayName;
-                        a.classList.add('search-result');
-                        a.onmouseover = () => a.style.backgroundColor = 'var(--secondary-muted)';
-                        a.onmouseout = () => a.style.backgroundColor = 'transparent';
-
-                        resultsContainer.appendChild(a);
-                    });
-                } catch (err) {
-                    console.error("Search failed:", err);
-                    resultsContainer.innerHTML = '<p class="search-error">Error loading results.</p>';
+                    const res = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+                    renderResults(data.results || [], query);
+                } catch (e) {
+                    results.innerHTML = `<p style="text-align:center; color:#ef4444; font-size:0.85rem; padding: 32px 0;">Search failed. Try again.</p>`;
                 }
             }, 300);
         });
 
-        document.addEventListener('click', (e) => {
-            if (!this.contains(e.target)) {
-                dropdown.style.display = 'none';
+        input.addEventListener('keydown', (e) => {
+            const items = results.querySelectorAll('.spotlight-item');
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSelected(Math.min(selectedIndex + 1, items.length - 1));
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSelected(Math.max(selectedIndex - 1, 0));
+            } else if (e.key === 'Enter' && selectedIndex >= 0 && items[selectedIndex]) {
+                items[selectedIndex].click();
+            } else if (e.key === 'Escape') {
+                close();
             }
+        });
+
+        toggleBtn.addEventListener('click', open);
+
+        overlay.addEventListener('click', (e) => {
+            if (!overlay.querySelector('#spotlight-box').contains(e.target)) close();
+        });
+
+        // Global keyboard shortcut: press '/' to open
+        document.addEventListener('keydown', (e) => {
+            if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                e.preventDefault();
+                open();
+            }
+            if (e.key === 'Escape') close();
         });
     }
 }

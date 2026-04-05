@@ -315,7 +315,10 @@ def liked_list_api(request, author_serial):
         if not object_id: return Response({"error":"object required"}, status=400)
 
         # Stop duplicate liking
-        if Like.objects.filter(object_url=object_id, author=author): return Response(status=409)
+        existing = Like.objects.filter(object_url=object_id, author=author).first()
+        if existing:
+            existing.delete()
+            return Response(status=204)
 
         entry_exists = Entry.objects.filter(id=object_id).exists()
         comment_exists = Comment.objects.filter(id=object_id).exists()

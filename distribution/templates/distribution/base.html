@@ -51,16 +51,31 @@
         {% if user.is_authenticated %}
         <live-search></live-search>
         {% endif %}
-        <a href="{% url 'distribution:stream' %}">Stream</a>
-        <a href="{% url 'distribution:inbox' %}" class="inbox-nav-link">Inbox{% if inbox_count %}<span class="inbox-badge">{{ inbox_count }}</span>{% endif %}</a>
-        <a href="{% url 'distribution:my-entries' %}">My Entries</a>
+        <a href="{% url 'distribution:stream' %}">
+          <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span class="nav-label">Stream</span>
+        </a>
+        <a href="{% url 'distribution:inbox' %}" class="inbox-nav-link">
+          <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          <span class="nav-label">Inbox</span>
+          {% if inbox_count %}<span class="inbox-badge">{{ inbox_count }}</span>{% endif %}
+        </a>
+        <a href="{% url 'distribution:my-entries' %}">
+          <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span class="nav-label">My Entries</span>
+        </a>
         {% if user.is_authenticated and author_data %}
-            <a href="{% url 'distribution:profile' user.author.serial %}">Profile</a>
+        <a href="{% url 'distribution:profile' user.author.serial %}">
+          <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span class="nav-label">Profile</span>
+        </a>
         {% endif %}
         {% if user.is_authenticated and user.is_staff %}
-          <a href="{% url 'distribution:admin-dash' %}" class="admin-link">Admin</a>
+        <a href="{% url 'distribution:admin-dash' %}" class="admin-link">
+          <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+          <span class="nav-label">Admin</span>
+        </a>
         {% endif %}
-        <button id="theme-toggle" onclick="toggleTheme()" style="background: transparent; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); padding: 0.4rem 0.6rem; font-size: 1rem; box-shadow: none; border-radius: 8px; cursor: pointer; line-height: 1;">🌙</button>
       </div>
     </nav>
 
@@ -70,15 +85,21 @@
 
     <script>
       function toggleTheme() {
-        const html = document.documentElement;
-        const current = html.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        html.setAttribute('data-theme', next);
-        localStorage.setItem('theme', next);
-        document.getElementById('theme-toggle').textContent = next === 'dark' ? '☀️' : '🌙';
+          document.documentElement.classList.add('theme-switching');
+          const html = document.documentElement;
+          const current = html.getAttribute('data-theme');
+          const next = current === 'dark' ? 'light' : 'dark';
+          html.setAttribute('data-theme', next);
+          localStorage.setItem('theme', next);
+          document.getElementById('theme-toggle').textContent = next === 'dark' ? '☀️' : '🌙';
+          setTimeout(() => {
+              document.documentElement.classList.remove('theme-switching');
+          }, 50);
       }
-      const current = localStorage.getItem('theme') || 'light';
-      document.getElementById('theme-toggle').textContent = current === 'dark' ? '☀️' : '🌙';
+      document.addEventListener('DOMContentLoaded', () => {
+          const current = localStorage.getItem('theme') || 'light';
+          document.getElementById('theme-toggle').textContent = current === 'dark' ? '☀️' : '🌙';
+      });
     </script>
 
     <script>
@@ -123,5 +144,47 @@
       window.hideSpinner = hideSpinner;
     </script>
 
+    <script>
+      const navbar = document.querySelector('.navbar');
+      window.addEventListener('scroll', () => {
+        if (window.scrollY > 80) {
+          navbar.classList.add('scrolled');
+        } else {
+          navbar.classList.remove('scrolled');
+        }
+      });
+      // Typing cursor on brand
+      document.addEventListener('DOMContentLoaded', () => {
+          const brand = document.querySelector('.navbar .brand');
+          if (!brand) return;
+          const text = brand.textContent.trim();
+          brand.textContent = '';
+          const cursor = document.createElement('span');
+          cursor.style.cssText = 'color: var(--pink); animation: blink 1s step-end infinite; margin-left: 1px;';
+          cursor.textContent = '|';
+          let i = 0;
+          const type = () => {
+              if (i < text.length) {
+                  brand.textContent = text.slice(0, ++i);
+                  brand.appendChild(cursor);
+                  setTimeout(type, 60);
+              } else {
+                  // Remove cursor after typing is done
+                  setTimeout(() => cursor.remove(), 1000);
+              }
+          };
+          type();
+      });
+
+      document.addEventListener('DOMContentLoaded', () => {
+      const links = document.querySelectorAll('.navbar .navlink a');
+      links.forEach(link => {
+          if (link.getAttribute('href') === window.location.pathname) {
+              link.classList.add('active');
+          }
+      });
+  });
+    </script>
+    <button id="theme-toggle" onclick="toggleTheme()">🌙</button>
   </body>
 </html>

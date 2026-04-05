@@ -110,11 +110,20 @@ def get_authors(request, fetch_count:int|None, item_count:int, query:str='') -> 
     all_authors = Author.objects.all()
 
     # Sorts based on how similar it is to the query
-    scored = sorted(
-        all_authors,
-        key=lambda a: fuzz.partial_ratio(query.lower(), a.displayName.lower()),
-        reverse=True
-    )
+    if query:
+        scored = sorted(
+            [
+                (a, fuzz.partial_ratio(query.lower(), a.displayName.lower()))
+                for a in all_authors
+            ],
+            key=lambda x: x[1],
+            reverse=True
+        )
+        # Only return authors with a meaningful match score
+        filtered = [a for a, score in scored if score >= 70]
+        return filtered[:item_count]
+    
+    return list(all_authors[:item_count])
 
     return scored[:item_count]
     

@@ -6,11 +6,16 @@
 
 {% block content %}
 
+<div id="reading-progress"></div>
+
 <div class="page-header">
   <h2>My Stream</h2>
 
   {% if current_author %}
-    <a href="{% url 'distribution:create-entry' %}" class="btn">+ New Entry</a>
+  <a href="{% url 'distribution:create-entry' %}" class="new-entry-btn">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    New Entry
+  </a>
   {% endif %}
 </div>
 
@@ -61,25 +66,178 @@
           {% endif %}
         {% endif %}
       </div>
+
+      <div style="display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid rgba(255,255,255,0.05);">
+        <div style="position: relative; display: inline-flex;">
+          <button
+            class="action-btn like-btn"
+            onclick="event.stopPropagation(); handleLike(this, '{{ entry.author.serial }}', '{{ entry.serial }}')"
+            data-author="{{ entry.author.serial }}"
+            data-entry="{{ entry.serial }}"
+            title="Like">
+            <svg class="heart-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+            <span class="like-label">Like</span>
+          </button>
+        </div>
+        <a
+          href="{% url 'distribution:entry-detail' entry.author.serial entry.serial %}"
+          class="action-btn comment-btn"
+          onclick="event.stopPropagation();"
+          data-author="{{ entry.author.serial }}"
+          data-entry="{{ entry.serial }}"
+          title="Comments">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <span class="comment-label">Comments</span>
+        </a>
+      </div>
+
     </div>
   {% endfor %}
 
-  <script>  
+  <script>
     document.addEventListener("DOMContentLoaded", function() {
-      const event_cards = document.querySelectorAll(".stream-entry-card");
 
+      // Card click navigation
+      const event_cards = document.querySelectorAll(".stream-entry-card");
       event_cards.forEach(card => {
         card.addEventListener('click', (e) => {
-          if (e.target.closest('author-name') || e.target.closest('a')) {
+          if (e.target.closest('author-name') || e.target.closest('a') || e.target.closest('button')) {
             return;
           }
           const url = card.dataset.url;
-          if (url) {
-            window.location.href = url;
-          }
+          if (url) window.location.href = url;
         });
       });
+
+      // Load counts and liked state for each entry
+      document.querySelectorAll(".like-btn").forEach(btn => {
+        fetchLikeCount(btn, btn.dataset.author, btn.dataset.entry);
+        fetchLikedState(btn, btn.dataset.author, btn.dataset.entry);
+      });
+
+      document.querySelectorAll(".comment-btn").forEach(btn => {
+        fetchCommentCount(btn, btn.dataset.author, btn.dataset.entry);
+      });
     });
+
+    async function fetchLikedState(btn, author, entry) {
+      try {
+        const currentAuthor = "{{ current_author.serial }}";
+        if (!currentAuthor) return;
+        const res = await fetch(`/api/authors/${author}/entries/${entry}/likes/${currentAuthor}`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (res.status === 204) {
+          btn.classList.add('liked');
+        } else {
+          btn.classList.remove('liked');
+        }
+      } catch (e) {}
+    }
+
+    async function fetchLikeCount(btn, author, entry) {
+      try {
+        const res = await fetch(`/api/authors/${author}/entries/${entry}/likes/`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const count = data.count || 0;
+        const label = btn.querySelector('.like-label');
+        if (label) label.textContent = count > 0 ? `${count} Like${count !== 1 ? 's' : ''}` : 'Like';
+      } catch (e) {}
+    }
+
+    async function fetchCommentCount(btn, author, entry) {
+      try {
+        const res = await fetch(`/api/authors/${author}/entries/${entry}/comments/`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const count = data.count || 0;
+        const label = btn.querySelector('.comment-label');
+        if (label) label.textContent = count > 0 ? `Comments (${count})` : 'Comments';
+      } catch (e) {}
+    }
+
+    async function handleLike(btn, author, entry) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+
+      btn.classList.remove('pop');
+      void btn.offsetWidth;
+      btn.classList.add('pop');
+
+      try {
+        const currentAuthor = "{{ current_author.serial }}";
+        const entryId = `${window.location.origin}/api/authors/${author}/entries/${entry}`;
+        const res = await fetch(`/api/authors/${currentAuthor}/liked/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken'),
+          },
+          body: JSON.stringify({ object: entryId })
+        });
+
+        if (res.status === 201) {
+          // just liked
+          btn.classList.add('liked');
+          const wrapper = btn.parentElement;
+          const plusOne = document.createElement('span');
+          plusOne.className = 'plus-one';
+          plusOne.textContent = '+1';
+          plusOne.style.cssText = 'position:absolute; top:-8px; right:0;';
+          wrapper.appendChild(plusOne);
+          setTimeout(() => plusOne.remove(), 800);
+        } else if (res.status === 204) {
+          // just unliked
+          btn.classList.remove('liked');
+        }
+
+        fetchLikeCount(btn, author, entry);
+      } catch (e) {}
+
+      btn.disabled = false;
+    }
+
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        for (const cookie of document.cookie.split(';')) {
+          const c = cookie.trim();
+          if (c.startsWith(name + '=')) {
+            cookieValue = decodeURIComponent(c.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+
+    // Re-fetch counts when navigating back to this page
+    window.addEventListener('pageshow', function(e) {
+      if (e.persisted) {
+        document.querySelectorAll(".like-btn").forEach(btn => {
+          fetchLikeCount(btn, btn.dataset.author, btn.dataset.entry);
+          fetchLikedState(btn, btn.dataset.author, btn.dataset.entry);
+        });
+        document.querySelectorAll(".comment-btn").forEach(btn => {
+          fetchCommentCount(btn, btn.dataset.author, btn.dataset.entry);
+        });
+      }
+    });
+
+    // Reading progress bar
+    const progressBar = document.getElementById('reading-progress');
+    window.addEventListener('scroll', () => {
+        const scrollTop = window.scrollY;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+        progressBar.style.width = `${progress}%`;
+    });
+
   </script>
 {% else %}
   {% if current_author %}
