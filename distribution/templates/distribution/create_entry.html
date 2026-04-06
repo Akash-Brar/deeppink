@@ -30,6 +30,10 @@
     {{ form.content }}
     {{ form.content.errors }}
 
+    <div>
+      {{ form.markdown }} <label for="{{ form.markdown.id_for_label }}">Markdown</label>
+    </div>
+
     <div class="hosted-images-trigger">
       <button type="button" id="openHostedImagesBtn">
         Browse Hosted Markdown Images

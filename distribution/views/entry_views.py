@@ -112,6 +112,11 @@ def create_entry_view(request):
                 if not content:
                     form.add_error("content", "Content is required for non-image posts.")
                     return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
+                
+                if form.cleaned_data.get("markdown"):
+                    ctype = Entry.ContentType.MARKDOWN
+                else:
+                    ctype = Entry.ContentType.PLAIN
 
                 entry = Entry(
                     author=current_author,
@@ -238,6 +243,11 @@ def edit_entry_view(request, author_serial, entry_serial):
                     return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry, "hosted_images": HostedImage.objects.order_by("-published")})
                 entry.content = content
 
+                if form.cleaned_data.get("markdown"):
+                    entry.contentType = Entry.ContentType.MARKDOWN
+                else:
+                    entry.contentType = Entry.ContentType.PLAIN
+                    
             entry.save()
             push_entry_to_followers(entry,prev_visibility)
             return redirect("distribution:stream")

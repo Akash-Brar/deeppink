@@ -31,11 +31,11 @@ class EntryForm(forms.Form):
     content = forms.CharField(widget=forms.Textarea, required=False)
 
     contentType = forms.ChoiceField(choices=[
-        (Entry.ContentType.PLAIN, "text/plain"),
-        (Entry.ContentType.MARKDOWN, "text/markdown"),
+        ("text","Text"),
         ("image", "Image"),
     ])
 
+    markdown = forms.BooleanField(required=False, label = "Markdown")
     image = forms.ImageField(required=False)
 
     visibility = forms.ChoiceField(choices=[
