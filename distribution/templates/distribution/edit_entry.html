@@ -32,6 +32,13 @@
     {{ form.content }}
     {{ form.content.errors }}
 
+    <div class="markdown-box">
+      <label for="{{ form.markdown.id_for_label }}">Markdown</label>
+      <div class="checkbox-wrapper">
+        {{ form.markdown }} 
+      </div>
+    </div>
+
     <div class="hosted-images-trigger">
       <button type="button" id="openHostedImagesBtn" class="btn">
         Browse Hosted Markdown Images
@@ -147,7 +154,7 @@
     function toggleFields() {
       const selected = contentTypeField.value.toLowerCase();
 
-      if (selected.startsWith("image/")) {
+      if (selected.startsWith("image")) {
         imageGroup.style.display = "block";
         contentGroup.style.display = "none";
         document.querySelector("[name='content']").value = "";
