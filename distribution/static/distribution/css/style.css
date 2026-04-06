@@ -1538,3 +1538,8 @@ h3, h4, p {
 .theme-switching * {
     transition: none !important;
 }
+
+.markdown-box {
+  display: block;      
+  margin-left: 0;     
+}
