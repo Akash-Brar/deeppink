@@ -147,7 +147,7 @@
     function toggleFields() {
       const selected = contentTypeField.value.toLowerCase();
 
-      if (selected.startsWith("image/")) {
+      if (selected.startsWith("image")) {
         imageGroup.style.display = "block";
         contentGroup.style.display = "none";
         document.querySelector("[name='content']").value = "";
