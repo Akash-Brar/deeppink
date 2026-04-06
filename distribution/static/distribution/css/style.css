@@ -1201,7 +1201,7 @@ section ul li h4 {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(145deg, #1a1b3a 0%, #2d1450 50%, #1a1b3a 100%);
+    background: var(--bg-main);
 }
 
 .pending-card {

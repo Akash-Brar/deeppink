@@ -1,13 +1,21 @@
+{% load static %}
 <!DOCTYPE html>
 <html>
 <head>
     <title>Account Pending - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'distribution/css/style.css' %}">
+    <script>
+      const saved = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    </script>
 </head>
-<body>
-    <h2>Account Created Successfully!</h2>
-    <p>Your Author profile has been generated, but your access is currently locked.</p>
-    <p><strong>Please wait for the Node Admin to approve your account.</strong></p>
-    
-    <a href="/signup/">Return to Sign Up</a>
+<body class="pending-page">
+    <main class="pending-card">
+        
+        <h2>Account Created Successfully</h2>
+        <p>Your Author profile has been generated, but your access is currently locked.</p>
+        <p><strong>Please wait for the Node Admin to approve your account.</strong></p>
+        <a href="{% url 'distribution:signup' %}" class="btn">Return to Sign Up</a>
+    </main>
 </body>
 </html>
