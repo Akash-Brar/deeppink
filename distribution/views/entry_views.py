@@ -69,7 +69,7 @@ def create_entry_view(request):
             image = form.cleaned_data.get("image")
 
             # IMAGE POSTS
-            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+            if ctype == "image":
 
                 if not image:
                     form.add_error("image", "Please upload an image.")
@@ -92,7 +92,12 @@ def create_entry_view(request):
                 if image_type not in ["png", "jpeg"]:
                     form.add_error("image", "Only PNG or JPEG images are allowed.")
                     return render(request, "distribution/create_entry.html", {"form": form, "hosted_images": HostedImage.objects.order_by("-published")})
-                
+               
+                if image_type == "png":
+                    ctype = Entry.ContentType.PNG
+                else:
+                    ctype = Entry.ContentType.JPEG
+
                 entry = Entry(
                     author=current_author,
                     title=form.cleaned_data["title"],
@@ -198,7 +203,7 @@ def edit_entry_view(request, author_serial, entry_serial):
             entry.contentType = ctype
 
             # An Image
-            if ctype in [Entry.ContentType.PNG, Entry.ContentType.JPEG]:
+            if ctype == "image":
                 image = form.cleaned_data.get("image")
 
                 # If they uploaded a new image, replace it
@@ -218,7 +223,10 @@ def edit_entry_view(request, author_serial, entry_serial):
                     if image_type not in ["png", "jpeg"]:
                         form.add_error("image", "Only PNG or JPEG images are allowed.")
                         return render(request, "distribution/edit_entry.html", {"form": form, "entry": entry, "hosted_images": HostedImage.objects.order_by("-published")})
-                    
+                    if image_type == "png":
+                        ctype = Entry.ContentType.PNG
+                    else:
+                        ctype = Entry.ContentType.JPEG
                 # If they didn't upload a new one,
                 # just keep the existing base64 content (do nothing)
             

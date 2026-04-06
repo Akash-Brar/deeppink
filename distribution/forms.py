@@ -33,8 +33,7 @@ class EntryForm(forms.Form):
     contentType = forms.ChoiceField(choices=[
         (Entry.ContentType.PLAIN, "text/plain"),
         (Entry.ContentType.MARKDOWN, "text/markdown"),
-        (Entry.ContentType.PNG, "image/png;base64"),
-        (Entry.ContentType.JPEG, "image/jpeg;base64"),
+        ("image", "Image"),
     ])
 
     image = forms.ImageField(required=False)
