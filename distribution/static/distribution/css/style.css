@@ -1026,8 +1026,6 @@ section ul li h4 {
     justify-content: center;
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
-
-    overflow-y: auto;
 }
 
 .hosted-images-modal.active { display: flex; }
