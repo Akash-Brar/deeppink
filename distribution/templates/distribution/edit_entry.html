@@ -33,7 +33,10 @@
     {{ form.content.errors }}
 
     <div class="markdown-box">
-      {{ form.markdown }} <label for="{{ form.markdown.id_for_label }}">Markdown</label>
+      <label for="{{ form.markdown.id_for_label }}">Markdown</label>
+      <div class="checkbox-wrapper">
+        {{ form.markdown }} 
+      </div>
     </div>
 
     <div class="hosted-images-trigger">
