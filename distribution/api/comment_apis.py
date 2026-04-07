@@ -293,7 +293,7 @@ def comment_likes_api(request, author_serial, entry_serial, comment_fqid):
             "object": drf_serializers.CharField(),
         },
     ),
-    responses={201: LikeSerializer, 400: OpenApiTypes.OBJECT},
+    responses={201: LikeSerializer, 400: OpenApiTypes.OBJECT, 409:None},
     description="Create a like for an entry or comment on behalf of this author.",
 )
 @api_view(["GET", 'POST'])
@@ -318,7 +318,7 @@ def liked_list_api(request, author_serial):
         existing = Like.objects.filter(object_url=object_id, author=author).first()
         if existing:
             existing.delete()
-            return Response(status=204)
+            return Response(status=409)
 
         entry_exists = Entry.objects.filter(id=object_id).exists()
         comment_exists = Comment.objects.filter(id=object_id).exists()

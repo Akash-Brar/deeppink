@@ -425,7 +425,7 @@ class StreamTests(APITestCase):
                 'title': 'Updated Title',
                 'description': '',
                 'content': 'Updated content',
-                'contentType': 'text/plain',
+                'contentType': 'text',
                 'visibility': 'PUBLIC',
             })
         self.public_entry.refresh_from_db()

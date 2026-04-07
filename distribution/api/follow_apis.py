@@ -120,12 +120,10 @@ def follow_response_api(request, author_serial, foreign_author_fqid):
 
             # Also remove the follower relationship that was created when the request was sent
             author.followers.remove(foreign_author)
-            print(f"REMOVED FOLLOWER {foreign_author.displayName}", flush=True)
             return Response(status=200)
 
         if foreign_author in author.followers.all():
             author.followers.remove(foreign_author)
-            print(f"REMOVED FOLLOWER {foreign_author.displayName}", flush=True)
             return Response(status=200)
         else:
             return Response({'errors':f'{foreign_author.displayName} is not a follower of {author.displayName}'}, status=404)
