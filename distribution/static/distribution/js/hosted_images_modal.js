@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const openBtn = document.getElementById("openHostedImagesBtn");
   const closeBtn = document.getElementById("closeHostedImagesBtn");
   const contentField = document.querySelector('textarea[name="content"]');
+  const markdownCheckbox = document.querySelector('input[name="markdown"]');
   const contentTypeField = document.querySelector('[name="contentType"]');
 
   function closeHostedImagesModal() {
@@ -17,10 +18,28 @@ document.addEventListener("DOMContentLoaded", () => {
     modal.setAttribute("aria-hidden", "false");
   }
 
-  function updateHostedImageButtonVisibility() {
-    if (!openBtn || !contentTypeField) return;
+  function isImagePostSelected() {
+    if (!contentTypeField) return false;
 
-    if (contentTypeField.value === "text/markdown") {
+    if (contentTypeField.tagName === "SELECT") {
+      return contentTypeField.value === "image";
+    }
+
+    const checkedType = document.querySelector('[name="contentType"]:checked');
+    if (checkedType) {
+      return checkedType.value === "image";
+    }
+
+    return contentTypeField.value === "image";
+  }
+
+  function updateHostedImageButtonVisibility() {
+    if (!openBtn) return;
+
+    const markdownEnabled = !!markdownCheckbox?.checked;
+    const imageSelected = isImagePostSelected();
+
+    if (markdownEnabled && !imageSelected) {
       openBtn.style.display = "inline-block";
     } else {
       openBtn.style.display = "none";
@@ -29,7 +48,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   openBtn?.addEventListener("click", openHostedImagesModal);
-
   closeBtn?.addEventListener("click", closeHostedImagesModal);
 
   modal?.addEventListener("click", (event) => {
@@ -82,6 +100,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  markdownCheckbox?.addEventListener("change", updateHostedImageButtonVisibility);
+
   contentTypeField?.addEventListener("change", updateHostedImageButtonVisibility);
+  document.querySelectorAll('[name="contentType"]').forEach((el) => {
+    el.addEventListener("change", updateHostedImageButtonVisibility);
+  });
+
   updateHostedImageButtonVisibility();
 });
