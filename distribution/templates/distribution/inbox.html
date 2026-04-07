@@ -3,114 +3,175 @@
 
 <script defer>
   document.addEventListener("DOMContentLoaded", () => {
+    // Handle accept/reject follow requests
     document.querySelectorAll(".api-btn").forEach((button) => {
-    button.addEventListener("click", function () {
-      const foreign_id = encodeURIComponent(this.dataset.id);
-      const author_serial = document.body.dataset.serial;
-      const action = this.dataset.action;
-      const token = document.body.dataset.csrf_token;
-      const notifCard = this.closest('li');
+      button.addEventListener("click", function () {
+        const foreign_id = encodeURIComponent(this.dataset.id);
+        const author_serial = document.body.dataset.serial;
+        const action = this.dataset.action;
+        const token = document.body.dataset.csrf_token;
+        const notifCard = this.closest('li');
 
-      console.log("Button pressed with action:", action);
-      if (action == "accept") {
-        fetch(
-          `/api/authors/${author_serial}/followers/${foreign_id}`,
-          {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRFToken': `${token}`
+        if (action == "accept") {
+          fetch(
+            `/api/authors/${author_serial}/followers/${foreign_id}`,
+            {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': `${token}`
+              }
             }
-          }
-        ).then((response) => {
-          if (!response.ok) throw new Error("Failed to POST follow response:", response.body);
-          console.log(`Successfully responded to follow request`);
-          notifCard?.remove();
-        }).catch((error) => {
-          console.error("Error PUTing follow response:", error)
-        }).finally(() => {
-          window.hideSpinner?.();
-        })
-      } else if (action == "reject") {
-        fetch(
-          `/api/authors/${author_serial}/followers/${foreign_id}`,
-          {
-            method: 'DELETE',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRFToken': `${token}`
+          ).then((response) => {
+            if (!response.ok) throw new Error("Failed to accept follow request");
+            notifCard?.remove();
+            checkFollowSectionEmpty();
+          }).catch((error) => {
+            console.error("Error accepting follow request:", error);
+          });
+        } else if (action == "reject") {
+          fetch(
+            `/api/authors/${author_serial}/followers/${foreign_id}`,
+            {
+              method: 'DELETE',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': `${token}`
+              }
             }
-          }
-        ).then((response) => {
-          if (!response.ok) throw new Error("Failed to POST follow response:", response.body);
-          console.log(`Successfully responded to follow request`);
-          notifCard?.remove();
-        }).catch((error) => {
-          console.error("Error PUTing follow response:", error)
-        }).finally(() => {
-          window.hideSpinner?.();
-        })
-      }
+          ).then((response) => {
+            if (!response.ok) throw new Error("Failed to reject follow request");
+            notifCard?.remove();
+            checkFollowSectionEmpty();
+          }).catch((error) => {
+            console.error("Error rejecting follow request:", error);
+          });
+        }
+      });
     });
-  });
+
+    function checkFollowSectionEmpty() {
+      const section = document.getElementById('follow-requests-section');
+      if (section && section.querySelectorAll('li.notification').length === 0) {
+        section.style.display = 'none';
+      }
+    }
+
+    // Handle clear activity notifications
+    const clearBtn = document.getElementById('clear-notifications-btn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        const author_serial = document.body.dataset.serial;
+        const token = document.body.dataset.csrf_token;
+        fetch(`/api/authors/${author_serial}/inbox/`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': `${token}`
+          }
+        }).then((response) => {
+          if (!response.ok) throw new Error("Failed to clear notifications");
+          const list = document.getElementById('activity-list');
+          if (list) {
+            list.innerHTML = '<li class="empty-notif">No likes or comments yet!</li>';
+          }
+          clearBtn.style.display = 'none';
+        }).catch((error) => {
+          console.error("Error clearing notifications:", error);
+        });
+      });
+    }
   });
 </script>
 {% endblock %} {% block content %}
 <h2>Inbox</h2>
 
-<ul>
-  {% for notification in notifications %}
-  <!-- Embed the notification in a parsable script wrapped json for the functions to access -->
-  <!-- We use pass serial to the script so it knows which notification to grab -->
-  <li class="notification">
-    <p class="notification-title">{{ notification.summary }}</p>
-    <!-- I hate this it was so annoying to figure out and ended up being so easy :( -->
-    <p class="timestamp" id="time-{{ notification.serial }}">{{ notification.timestamp }}</p>
+{% if follow_notifications %}
+<section id="follow-requests-section">
+  <h3>Follow Requests</h3>
+  <ul>
+    {% for notification in follow_notifications %}
+    <li class="notification">
+      <p class="notification-title">{{ notification.summary }}</p>
+      <p class="timestamp" id="time-{{ notification.serial }}">{{ notification.timestamp }}</p>
+      <script>
+        (function () {
+          const raw = new Date("{{ notification.timestamp|date:'c' }}");
+          const pretty = new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: 'numeric',
+            hour12: true
+          }).format(raw);
+          document.getElementById("time-{{ notification.serial }}").textContent = pretty;
+        })();
+      </script>
+      <p class="summary">{{ notification.content.summary }}</p>
+      <div class="notif-actions">
+        <button
+          class="api-btn"
+          data-action="accept"
+          data-id="{{ notification.content.actor.id }}"
+          data-serial="{{ request.user.author.serial }}"
+        >
+          Accept
+        </button>
+        <button
+          class="api-btn"
+          data-action="reject"
+          data-id="{{ notification.content.actor.id }}"
+          data-serial="{{ request.user.author.serial }}"
+        >
+          Reject
+        </button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
-    <script>
-      (function () {
-        const raw = new Date("{{ notification.timestamp|date:'c' }}");
-        console.log("{{ notification.content_type }}")
-        const pretty = new Intl.DateTimeFormat('en-US', {
-          month: 'short',
-          day: 'numeric',
-          hour: 'numeric',
-          minute: 'numeric',
-          hour12: true
-        }).format(raw);
-
-        console.log(pretty)
-
-        document.getElementById("time-{{ notification.serial }}").textContent = pretty;
-      })();
-    </script>
-    <p class="summary">{{ notification.content.summary }}</p>
-    <div class="notif-actions">
-      {% if notification.content_type.model == 'followrequest' %}
-      <!-- Custom buttons to do api actions when pressed -->
-      <button
-        class="api-btn"
-        data-action="accept"
-        data-id="{{ notification.content.actor.id }}"
-        data-serial="{{ request.user.author.serial }}"
-      >
-        Accept
-      </button>
-      <button
-        class="api-btn"
-        data-action="reject"
-        data-id="{{ notification.content.actor.id }}"
-        data-serial="{{ request.user.author.serial }}"
-      >
-        Reject
-      </button>
-      {% elif notification.content.type == 'like' %}
-      <a href="{{ notification.content_id }}">View Liked Post</a>
+<section id="activity-section">
+  <div class="section-header">
+    <h3>Likes &amp; Comments</h3>
+    {% if activity_with_urls %}
+    <button id="clear-notifications-btn">Clear</button>
+    {% endif %}
+  </div>
+  <ul id="activity-list">
+    {% for item in activity_with_urls %}
+    <li class="notification">
+      <p class="notification-title">{{ item.notification.summary }}</p>
+      <p class="timestamp" id="time-{{ item.notification.serial }}">{{ item.notification.timestamp }}</p>
+      <script>
+        (function () {
+          const raw = new Date("{{ item.notification.timestamp|date:'c' }}");
+          const pretty = new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: 'numeric',
+            hour12: true
+          }).format(raw);
+          document.getElementById("time-{{ item.notification.serial }}").textContent = pretty;
+        })();
+      </script>
+      <p class="summary">{{ item.notification.content.summary }}</p>
+      {% if item.post_url %}
+      <div class="notif-actions">
+        <a href="{{ item.post_url }}">View Post</a>
+      </div>
       {% endif %}
-    </div>
-  </li>
-  {% empty %}
-  <li>You have no notifications! 🎉</li>
-  {% endfor %}
-</ul>
+    </li>
+    {% empty %}
+    <li class="empty-notif">No likes or comments yet!</li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% if not follow_notifications and not activity_with_urls %}
+<p class="empty-notif">You have no notifications! 🎉</p>
+{% endif %}
+
 {% endblock %}

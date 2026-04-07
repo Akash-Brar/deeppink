@@ -120,13 +120,11 @@ def get_authors(request, fetch_count:int|None, item_count:int, query:str='') -> 
             reverse=True
         )
         # Only return authors with a meaningful match score
-        filtered = [a for a, score in scored if score >= 70]
+        filtered = [a for a, score in scored if score >= 50]
         return filtered[:item_count]
     
     return list(all_authors[:item_count])
 
-    return scored[:item_count]
-    
 
 def get_author(request, fqid:str=None, author=None, remote=True):
     # Gets an author either locally or fetches from their node

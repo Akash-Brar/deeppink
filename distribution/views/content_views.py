@@ -18,6 +18,7 @@ from rest_framework import serializers as drf_serializers
 
 from commonmark import commonmark
 from urllib.parse import unquote
+import re
 
 from ..forms import AuthorRegistrationForm, EntryForm
 from ..classes.models import RemoteNode, Author, Entry, Comment, Like, FollowRequest, Notification, HostedImage, InboxEntry
@@ -37,12 +38,35 @@ def inbox_view(request):
 
     author = Author.objects.get(user=request.user)
     entry_type = ContentType.objects.get_for_model(Entry)
-    notifications = Notification.objects.filter(recipient=request.user.author).exclude(content_type=entry_type).order_by('-timestamp')
+    follow_type = ContentType.objects.get_for_model(FollowRequest)
+
+    all_notifications = Notification.objects.filter(
+        recipient=request.user.author
+    ).exclude(content_type=entry_type).order_by('-timestamp')
+
+    follow_notifications = all_notifications.filter(content_type=follow_type)
+    activity_notifications = all_notifications.exclude(content_type=follow_type)
+
+    activity_with_urls = []
+    for notif in activity_notifications:
+        post_url = None
+        content = notif.content
+        if isinstance(content, Like):
+            match = re.search(r'/api/authors/([^/]+)/entries/([^/]+)/?$', content.object_url)
+            if match:
+                post_url = f"/authors/{match.group(1)}/entries/{match.group(2)}/"
+        elif isinstance(content, Comment):
+            try:
+                post_url = f"/authors/{content.entry.author.serial}/entries/{content.entry.serial}/"
+            except Exception:
+                pass
+        activity_with_urls.append({'notification': notif, 'post_url': post_url})
 
     return render(request, 'distribution/inbox.html', {
-        'notifications': notifications,
-        'author':author
-        })    
+        'follow_notifications': follow_notifications,
+        'activity_with_urls': activity_with_urls,
+        'author': author,
+    })    
 
 def stream_view(request):
     if request.user.is_authenticated:

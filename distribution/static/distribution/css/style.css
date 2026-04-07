@@ -817,6 +817,37 @@ button:disabled, .btn:disabled {
 .notif-actions .btn-accept:hover { background: #009e6a; box-shadow: 0 4px 14px rgba(0, 179, 126, 0.3); }
 .notif-actions .btn-reject { background: var(--danger); }
 
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+}
+
+.section-header h3 { margin: 0; }
+
+#clear-notifications-btn {
+    background: var(--gray-400);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: var(--space-1) var(--space-3);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+}
+
+#clear-notifications-btn:hover { background: var(--gray-500); }
+
+.empty-notif {
+    color: var(--gray-400);
+    font-size: var(--text-base);
+    font-weight: var(--font-medium);
+    padding: var(--space-4) 0;
+}
+
+#follow-requests-section { margin-bottom: var(--space-6); }
+
 .inbox-empty {
     text-align: center;
     padding: var(--space-12) var(--space-4);

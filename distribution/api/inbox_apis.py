@@ -219,8 +219,9 @@ def inbox_api(request, recipient_serial):
         elif request.user != recipient.user:
             return Response({"error": "Permission denied"}, status=403)
 
-        Notification.objects.filter(recipient=recipient).delete()
-        return Response(status=204) 
+        follow_type = ContentType.objects.get_for_model(FollowRequest)
+        Notification.objects.filter(recipient=recipient).exclude(content_type=follow_type).delete()
+        return Response(status=204)
 
 
 @extend_schema(methods=['GET'], responses=NotificationSerializer, description="Get the details of a single notification.")
